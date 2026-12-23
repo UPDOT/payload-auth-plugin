@@ -307,7 +307,9 @@ export const Accounts: CollectionConfig = withAccountCollection(
 
 ## `deleteLinkedAccounts` Hook
 
-A Payload `CollectionAfterDeleteHook` factory that deletes all Account documents belonging to a User when that User is deleted. This prevents orphaned account records in the Accounts collection.
+Creates a hook that deletes a user's linked accounts when the user is deleted.
+
+> **Use it in `beforeDelete`.** PostgreSQL and SQLite refuse to delete a user who still has linked accounts, so the hook must run first. Before 0.8.0 the docs said `afterDelete`, which only works on MongoDB.
 
 Source: [`src/collection/hooks.ts`](../src/collection/hooks.ts)
 
@@ -316,14 +318,14 @@ Source: [`src/collection/hooks.ts`](../src/collection/hooks.ts)
 ```ts
 function deleteLinkedAccounts(
   accountsSlug: string,
-): CollectionAfterDeleteHook
+): CollectionBeforeDeleteHook
 ```
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `accountsSlug` | `string` | The slug of the Accounts collection to delete from. |
 
-**Returns** a `CollectionAfterDeleteHook` that can be added to the Users collection's `hooks.afterDelete` array.
+**Returns** a `CollectionBeforeDeleteHook` for the Users collection's `hooks.beforeDelete` array.
 
 ### Usage
 
@@ -340,15 +342,15 @@ export const Users: CollectionConfig = withUsersCollection({
     // ... your fields
   ],
   hooks: {
-    afterDelete: [
+    beforeDelete: [
       deleteLinkedAccounts(Accounts.slug),
-      // You can add more afterDelete hooks here
+      // You can add more beforeDelete hooks here
     ],
   },
 })
 ```
 
-When a User document is deleted (via the Payload admin UI or API), the hook runs `payload.delete({ collection: accountsSlug, where: { user: { equals: userId } } })` to cascade the deletion.
+The hook runs in the same transaction as the delete. If deleting the user fails, the accounts are kept, provided your database adapter has transactions turned on.
 
 ---
 

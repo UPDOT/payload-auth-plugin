@@ -12,7 +12,7 @@
 2. [Create the Collections](#2-create-the-collections)
    - [Users Collection](#21-users-collection)
    - [Accounts Collection](#22-accounts-collection)
-   - [Cleanup Hook (optional)](#23-cleanup-hook-optional)
+   - [Cleanup Hook](#23-cleanup-hook)
 3. [Register the Plugin](#3-register-the-plugin)
 4. [Create the Auth Client](#4-create-the-auth-client)
 5. [Build Sign-in UI](#5-build-sign-in-ui)
@@ -136,9 +136,9 @@ export const Accounts: CollectionConfig = withAccountCollection(
 | `expires_in` | `number` | Token expiry (seconds) |
 | `passkey` | `group` | Passkey credential data (shown only for passkey accounts; passkey sign-in is disabled in this release) |
 
-### 2.3. Cleanup Hook (optional)
+### 2.3. Cleanup Hook
 
-Add `deleteLinkedAccounts` as an `afterDelete` hook on the Users collection to automatically remove all accounts belonging to a user when that user is deleted.
+Add `deleteLinkedAccounts` as a `beforeDelete` hook on the Users collection, so that deleting a user also deletes their linked accounts. Without it, PostgreSQL and SQLite refuse to delete users who have signed in with a provider, and MongoDB keeps the accounts.
 
 Source: [`src/collection/hooks.ts`](../src/collection/hooks.ts)
 
@@ -153,7 +153,7 @@ export const Users: CollectionConfig = withUsersCollection({
   slug: 'users',
   // ... your fields
   hooks: {
-    afterDelete: [deleteLinkedAccounts(Accounts.slug)],
+    beforeDelete: [deleteLinkedAccounts(Accounts.slug)],
   },
 })
 ```

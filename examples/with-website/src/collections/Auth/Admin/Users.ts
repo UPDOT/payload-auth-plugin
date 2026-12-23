@@ -29,6 +29,6 @@ export const AdminUsers: CollectionConfig = withUsersCollection({
   ],
   timestamps: true,
   hooks: {
-    afterDelete: [deleteLinkedAccounts(AdminAccounts.slug)],
+    beforeDelete: [deleteLinkedAccounts(AdminAccounts.slug)],
   },
 })

@@ -27,6 +27,6 @@ export const AppUsers = withUsersCollection({
   ],
   timestamps: true,
   hooks: {
-    afterDelete: [deleteLinkedAccounts(AppUsersAccounts.slug)],
+    beforeDelete: [deleteLinkedAccounts(AppUsersAccounts.slug)],
   },
 })

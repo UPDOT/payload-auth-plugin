@@ -81,6 +81,10 @@ The plugin created this collection but never used it, and no longer adds it. To 
 }
 ```
 
+## Only if you use the `deleteLinkedAccounts` hook
+
+On your users collection, move `deleteLinkedAccounts(...)` from `afterDelete` to `beforeDelete`. On PostgreSQL and SQLite, users with linked accounts could not be deleted before.
+
 ## Only if a provider sets `params`
 
 Remove security values from provider `params`. The plugin sets these itself, so values left in `params` are overwritten:
