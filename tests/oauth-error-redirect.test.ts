@@ -235,52 +235,48 @@ test("OIDC unverified email redirects", async (t) => {
   a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
 })
 
-test(
-  "Login hook failure rolls back before redirect",
-  { timeout: 15000 },
-  async (t) => {
-    let fail = true
-    const sensitive = "hook-private-token-sentinel"
-    const f = await boot(t, {
-      users: {
-        hooks: {
-          afterLogin: [
-            () => {
-              if (fail) throw new Error(`stop ${email} ${sensitive}`)
-            },
-          ],
-        },
+test("Login hook failure rolls back before redirect", async (t) => {
+  let fail = true
+  const sensitive = "hook-private-token-sentinel"
+  const f = await boot(t, {
+    users: {
+      hooks: {
+        afterLogin: [
+          () => {
+            if (fail) throw new Error(`stop ${email} ${sensitive}`)
+          },
+        ],
       },
-    })
-    const error = t.mock.method(f.p.logger, "error", () => {})
-    const failed = await flow(t, f, "github", { id: 42, email })
-    assertOAuthFailure(
-      failed,
-      "sign_in_failed",
-      "Sign-in failed. Please try again.",
-    )
-    a.equal(await f.row(), undefined)
-    a.equal((await f.p.count({ collection: "members" })).totalDocs, 0)
-    a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
-    a.ok(error.mock.calls.length > 0)
-    const logText = logTextOf(error)
-    a.match(logText, /stop/, "the server log keeps the hook's message")
-    a.match(logText, /oauth-error-redirect\.test/, "and where it was thrown")
-    a.doesNotMatch(
-      failed.headers.get("location")!,
-      /stop|hook-private-token-sentinel/,
-    )
+    },
+  })
+  const error = t.mock.method(f.p.logger, "error", () => {})
+  const failed = await flow(t, f, "github", { id: 42, email })
+  assertOAuthFailure(
+    failed,
+    "sign_in_failed",
+    "Sign-in failed. Please try again.",
+  )
+  a.equal(await f.row(), undefined)
+  a.equal((await f.p.count({ collection: "members" })).totalDocs, 0)
+  a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
+  a.ok(error.mock.calls.length > 0)
+  const logText = logTextOf(error)
+  a.match(logText, /stop/, "the server log keeps the hook's message")
+  a.match(logText, /oauth-error-redirect\.test/, "and where it was thrown")
+  a.doesNotMatch(
+    failed.headers.get("location")!,
+    /stop|hook-private-token-sentinel/,
+  )
 
-    fail = false
-    const ok = await flow(t, f, "github", { id: 42, email })
-    a.equal(ok.status, 302)
-    a.equal(ok.headers.get("location"), "https://app.test/ok")
-    a.ok(pair(ok))
-    a.equal(jwt(ok).email, email)
-    a.ok(await f.row())
-    a.equal((await f.p.count({ collection: "accts" })).totalDocs, 1)
-  },
-)
+  fail = false
+  const ok = await flow(t, f, "github", { id: 42, email })
+  a.equal(ok.status, 302)
+  a.equal(ok.headers.get("location"), "https://app.test/ok")
+  a.ok(pair(ok))
+  a.equal(jwt(ok).email, email)
+  a.ok(await f.row())
+  a.equal((await f.p.count({ collection: "accts" })).totalDocs, 1)
+})
 
 test("Bad error path fails closed", async (t) => {
   const cases: [string, unknown][] = [
