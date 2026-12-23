@@ -12,6 +12,7 @@ import {
   handleEndpoints,
   type PayloadRequest,
 } from "payload"
+import * as payloadExports from "payload"
 import { sqliteAdapter } from "@payloadcms/db-sqlite"
 import { authPlugin } from "../src/index.js"
 import {
@@ -23,6 +24,16 @@ import {
   withUsersCollection,
 } from "../src/collection/index.js"
 import { OAuthAuthentication } from "../src/core/protocols/oauth/oauth_authentication.js"
+
+// Payload before 3.90 has no instance keys: it caches a single global instance.
+// Point that cache at the instance under test so that boots stay isolated.
+export const legacyPayload = !("JWT_AUTH_VERSION" in payloadExports)
+const selectInstance = (instance: any) => {
+  if (!legacyPayload) return
+  const cache = (globalThis as any)._payload
+  cache.payload = instance
+  cache.promise = null
+}
 
 process.env.PAYLOAD_FORCE_DRIZZLE_PUSH = "true"
 
@@ -110,6 +121,7 @@ export async function boot(t: any, opts: any = {}) {
     ],
   })
 
+  selectInstance(null)
   p = await getPayload({ key, config })
 
   const call = (
@@ -118,8 +130,9 @@ export async function boot(t: any, opts: any = {}) {
     data?: unknown,
     cookie = "",
     token = "",
-  ) =>
-    handleEndpoints({
+  ) => {
+    selectInstance(p)
+    return handleEndpoints({
       config,
       payloadInstanceCacheKey: key,
       request: new Request("https://app.test/api" + path, {
@@ -133,6 +146,7 @@ export async function boot(t: any, opts: any = {}) {
         body: data === undefined ? undefined : JSON.stringify(data),
       }),
     })
+  }
 
   const post = (kind: string, data: unknown, c = "") =>
     call("POST", `/${plugin.name}/auth/${kind}`, data, c)
