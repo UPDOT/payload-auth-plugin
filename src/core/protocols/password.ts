@@ -2,6 +2,7 @@ import {
   parseCookies,
   type PayloadRequest,
   type SanitizedCollectionConfig,
+  type Where,
 } from "payload"
 import * as jose from "jose"
 import { v4 as uuid } from "uuid"
@@ -27,8 +28,16 @@ import {
   invalidateOAuthCookies,
   verifySessionCookie,
 } from "../utils/cookies.js"
-import { ephemeralCode, verifyEphemeralCode } from "../utils/hash.js"
+import { verifyEphemeralCode } from "../utils/hash.js"
 import { hashPassword, verifyPassword } from "../utils/password.js"
+import {
+  RECOVERY_COOLDOWN_SECONDS,
+  RECOVERY_KIND,
+  RECOVERY_TTL_SECONDS,
+  digest,
+  generateRecoveryCode,
+  replace,
+} from "../utils/recovery.js"
 import { removeExpiredSessions } from "../utils/session.js"
 import { validateSignupUserInfo } from "../utils/signup.js"
 
@@ -340,46 +349,79 @@ export const ForgotPasswordInit = async (
       email: { equals: email },
     },
     limit: 1,
+    depth: 0,
+    showHiddenFields: true,
+    overrideAccess: true,
   })
 
-  if (docs.length !== 1) {
-    return new UserNotFoundAPIError()
+  const user = docs[0]
+  const now = Math.floor(Date.now() / 1000)
+
+  if (user) {
+    const oldHash = user.verificationHash ?? null
+    const oldExpiry = user.verificationTokenExpire ?? null
+    const elapsedSinceIssued =
+      typeof oldExpiry === "number"
+        ? now - (oldExpiry - RECOVERY_TTL_SECONDS)
+        : Number.POSITIVE_INFINITY
+    const coolingDown =
+      user.verificationKind === RECOVERY_KIND &&
+      elapsedSinceIssued < RECOVERY_COOLDOWN_SECONDS
+
+    if (!coolingDown) {
+      const code = generateRecoveryCode()
+      const hash = digest(
+        payload.secret,
+        internal.usersCollectionSlug,
+        code,
+      )
+      const expiry = now + RECOVERY_TTL_SECONDS
+      const where: Where = {
+        and: [
+          { id: { equals: user.id } },
+          { verificationHash: { equals: oldHash } },
+          { verificationTokenExpire: { equals: oldExpiry } },
+        ],
+      }
+      const updated = await replace(
+        request,
+        internal.usersCollectionSlug,
+        where,
+        {
+          verificationHash: hash,
+          verificationKind: RECOVERY_KIND,
+          verificationTokenExpire: expiry,
+          // Leave the obsolete verificationCode alone: it is unique, and a
+          // MongoDB sparse index still rejects a second explicit null.
+        },
+      )
+
+      if (updated) {
+        try {
+          const html = await emailTemplate({
+            verificationCode: code,
+          })
+          await payload.sendEmail({
+            to: email,
+            subject: "Password recovery",
+            html,
+          })
+        } catch {
+          // Keep the response generic and never log or return the token.
+        }
+      }
+    }
   }
-  const { code, hash } = await ephemeralCode(6, payload.secret)
 
-  await payload.sendEmail({
-    to: email,
-    subject: "Password recovery",
-    html: await emailTemplate({
-      verificationCode: code,
-    }),
-  })
-
-  const res = new Response(
-    JSON.stringify({
+  return Response.json(
+    {
       message: "Verification email sent",
       kind: SuccessKind.Created,
       isSuccess: true,
       isError: false,
-    }),
+    },
     { status: 201 },
   )
-  const verification_token_expires = new Date()
-  verification_token_expires.setDate(verification_token_expires.getDate() + 7)
-
-  await payload.update({
-    collection: internal.usersCollectionSlug,
-    id: docs[0].id,
-    data: {
-      verificationHash: hash,
-      verificationCode: code,
-      verificationTokenExpire: Math.floor(
-        verification_token_expires.getTime() / 1000,
-      ),
-      verificationKind: "PASSWORD_RESTORE",
-    },
-  })
-  return res
 }
 
 export const ForgotPasswordVerify = async (
