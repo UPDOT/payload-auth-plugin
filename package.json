@@ -8,7 +8,7 @@
   "homepage": "https://github.com/authsmith/payload-auth-plugin",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/authsmith/payload-auth-plugin.git"
+    "url": "git+https://github.com/UPDOT/payload-auth-plugin.git"
   },
   "description": "Authentication plugin for Payload CMS",
   "main": "dist/esm/index.js",

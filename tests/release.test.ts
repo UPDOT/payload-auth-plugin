@@ -37,7 +37,7 @@ test("provenance can match the repository", () => {
   a.equal(pkg.publishConfig.access, "public")
   a.equal(
     pkg.repository.url,
-    "git+https://github.com/authsmith/payload-auth-plugin.git",
+    "git+https://github.com/UPDOT/payload-auth-plugin.git",
   )
   a.match(workflow, /id-token: write/)
 })
