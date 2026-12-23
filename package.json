@@ -1,6 +1,6 @@
 {
   "name": "payload-auth-plugin",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "type": "module",
   "sideEffects": false,
   "author": "Sourab Pramanik<shubpramanik241@gmail.com>",
