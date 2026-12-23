@@ -49,8 +49,8 @@ jobs:
       # changeset publish creates an annotated tag, which needs an identity.
       - name: Set git identity
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "sourabpramanik"
+          git config user.email "shubpramanik241@gmail.com"
 
       - name: Release
         run: bun run release
