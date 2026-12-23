@@ -192,7 +192,7 @@ test("linking clears unverified credentials, recovery and reset state", async (t
     "verificationTokenExpire",
     "resetPasswordToken",
     "resetPasswordExpiration",
-    "resetPasswordRequestedAt", // absent on Payload 3.48
+    "resetPasswordRequestedAt",
   ])
     a.equal(after[field] ?? null, null, field)
   a.notEqual(after.hash, before.hash)

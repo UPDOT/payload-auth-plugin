@@ -1,5 +1,7 @@
 import { test, a, boot, pair, email, password, jwt } from "./h.js"
+import { createLocalReq } from "payload"
 import { resetPassword } from "../src/client/password.js"
+import { saveSessions } from "../src/core/utils/session.js"
 
 test("real client changes password", async (t) => {
   const f = await boot(t)
@@ -95,6 +97,7 @@ test("generic credentials and session-only updates", async (t) => {
   // The attempt counter writes on its own; only one write may carry sessions.
   const sessionWrites = writes.filter((write) => "sessions" in write)
   a.equal(sessionWrites.length, 1)
+  a.deepEqual(Object.keys(sessionWrites[0]).sort(), ["sessions"])
   a.equal((sessionWrites[0].sessions as unknown[]).length, 2)
   for (const write of writes)
     if (write !== sessionWrites[0])
@@ -157,4 +160,36 @@ test("sign-in keeps required fields and ignores read hooks", async (t) => {
   a.equal(raw.plan, "basic")
   a.equal(raw.hashedPassword, hashedPassword)
   a.equal(raw.sessions.length, 2)
+})
+
+test("stale save preserves changed email and plan", async (t) => {
+  const f = await boot(t, {
+    users: {
+      fields: [
+        { name: "name", type: "text" },
+        {
+          name: "plan",
+          type: "text",
+          required: true,
+          defaultValue: "basic",
+          hooks: { afterRead: [() => "masked"] },
+        },
+      ],
+    },
+  })
+  a.equal((await f.signup()).status, 201)
+  const stale = await f.p.db.findOne<any>({
+    collection: "members",
+    where: { email: { equals: email } },
+  })
+  const changedEmail = "changed@example.org"
+  await f.set({ email: changedEmail, plan: "pro" })
+  const req = await createLocalReq({}, f.p)
+  await saveSessions(req, "members", stale, [])
+  const raw = await f.p.db.findOne<any>({
+    collection: "members",
+    where: { id: { equals: stale.id } },
+  })
+  a.equal(raw.email, changedEmail)
+  a.equal(raw.plan, "pro")
 })

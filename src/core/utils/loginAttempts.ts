@@ -35,26 +35,6 @@ export const lockPolicy = (
   }
 }
 
-// Payload 3.48 ignores updateOne's options.atomic: it selects an id by the
-// predicate and then updates that id unconditionally. Serialising the read and
-// write in this process keeps one process from losing concurrent increments;
-// several server processes on old Payload versions can still overshoot slightly.
-const queues = new Map<string, Promise<void>>()
-
-const enqueue = <T>(key: string, task: () => Promise<T>): Promise<T> => {
-  const previous = queues.get(key) ?? Promise.resolve()
-  const run = previous.then(task)
-  const settled = run.then(
-    () => undefined,
-    () => undefined,
-  )
-  queues.set(key, settled)
-  void settled.then(() => {
-    if (queues.get(key) === settled) queues.delete(key)
-  })
-  return run
-}
-
 /**
  * Counts one password attempt before the password is compared.
  * Returns false when the user is already locked, the row is gone, or the
@@ -66,62 +46,61 @@ export const reserveAttempt = async (
   id: string | number,
   policy: LockPolicy,
 ): Promise<boolean> => {
-  const key = `${slug}:${String(id)}`
-  return enqueue(key, async () => {
-    const maxTries = Math.max(1, Math.floor(policy.limit) + 1)
-    for (let attempt = 0; attempt < maxTries; attempt++) {
-      const row = await req.payload.db.findOne<
-        Record<string, any> & { id: any }
-      >({
-        collection: slug,
-        where: { id: { equals: id } },
-        req,
-      })
-      if (!row || row.id === undefined || row.id === null) return false
+  const maxTries = Math.max(1, Math.floor(policy.limit) + 1)
+  for (let attempt = 0; attempt < maxTries; attempt++) {
+    const row = await req.payload.db.findOne<
+      Record<string, any> & { id: any }
+    >({
+      collection: slug,
+      where: { id: { equals: id } },
+      req,
+    })
+    if (!row || row.id === undefined || row.id === null) return false
 
-      const now = Date.now()
-      const rawLockUntil = row.lockUntil
-      const lockedUntil =
-        rawLockUntil === null || rawLockUntil === undefined
-          ? Number.NaN
-          : new Date(rawLockUntil).getTime()
-      if (Number.isFinite(lockedUntil) && lockedUntil > now) {
-        return false
-      }
-
-      const rawCount = row.loginAttempts
-      const storedCount =
-        typeof rawCount === "number" && Number.isFinite(rawCount)
-          ? rawCount
-          : null
-      const expiredLock =
-        rawLockUntil !== null &&
-        rawLockUntil !== undefined &&
-        Number.isFinite(lockedUntil) &&
-        lockedUntil <= now
-      const baseCount = expiredLock ? 0 : (storedCount ?? 0)
-      const nextCount = baseCount + 1
-      const lockUntil =
-        nextCount >= policy.limit
-          ? new Date(now + policy.lockMs).toISOString()
-          : null
-      const countCondition: Where =
-        storedCount === null
-          ? { loginAttempts: { exists: false } }
-          : { loginAttempts: { equals: storedCount } }
-
-      const updated = await replace(
-        req,
-        slug,
-        {
-          and: [{ id: { equals: id } }, countCondition],
-        },
-        { loginAttempts: nextCount, lockUntil },
-      )
-      if (updated) return true
+    const now = Date.now()
+    const rawLockUntil = row.lockUntil
+    const lockedUntil =
+      rawLockUntil === null || rawLockUntil === undefined
+        ? Number.NaN
+        : new Date(rawLockUntil).getTime()
+    if (Number.isFinite(lockedUntil) && lockedUntil > now) {
+      return false
     }
-    return false
-  })
+
+    const rawCount = row.loginAttempts
+    const storedCount =
+      typeof rawCount === "number" && Number.isFinite(rawCount)
+        ? rawCount
+        : null
+    const expiredLock =
+      rawLockUntil !== null &&
+      rawLockUntil !== undefined &&
+      Number.isFinite(lockedUntil) &&
+      lockedUntil <= now
+    const baseCount = expiredLock ? 0 : (storedCount ?? 0)
+    const nextCount = baseCount + 1
+    const lockUntil =
+      nextCount >= policy.limit
+        ? new Date(now + policy.lockMs).toISOString()
+        : null
+    const countCondition: Where =
+      storedCount === null
+        ? { loginAttempts: { exists: false } }
+        : { loginAttempts: { equals: storedCount } }
+    const conditions: Where[] = [{ id: { equals: id } }, countCondition]
+    if (expiredLock) {
+      conditions.push({ lockUntil: { equals: rawLockUntil } })
+    }
+
+    const updated = await replace(
+      req,
+      slug,
+      { and: conditions },
+      { loginAttempts: nextCount, lockUntil },
+    )
+    if (updated) return true
+  }
+  return false
 }
 
 /** Clears the attempt count and lock for a successful credential proof. */

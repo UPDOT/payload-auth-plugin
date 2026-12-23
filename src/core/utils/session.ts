@@ -16,32 +16,9 @@ export const removeExpiredSessions = (sessions: UserSession[]) => {
   })
 }
 
-const PROTECTED_FIELDS = [
-  "hashedPassword",
-  "hashSalt",
-  "hashIterations",
-  "verificationCode",
-  "verificationHash",
-  "verificationTokenExpire",
-  "verificationKind",
-  "_verified",
-  "_verificationToken",
-  "loginAttempts",
-  "lockUntil",
-  "hash",
-  "salt",
-  "resetPasswordToken",
-  "resetPasswordExpiration",
-]
-
 /**
- * Stores the sessions of a user without touching their credentials.
- *
- * Older Payload SQL adapters save array fields through an insert that falls
- * back to an update, so every required column has to be present. Write the raw
- * record back, as Payload's own login does, but leave out credential, recovery,
- * verification and lockout fields so a session write cannot undo a concurrent
- * password change, verification or attempt count.
+ * Stores the sessions of a user without touching their credentials or other
+ * fields. Callers read the fresh row first for session-list updates.
  */
 export const saveSessions = async (
   req: PayloadRequest,
@@ -49,19 +26,10 @@ export const saveSessions = async (
   user: Record<string, any>,
   sessions: UserSession[],
 ) => {
-  const { payload } = req
-  const fields = payload.collections[slug].config.flattenedFields
-  const data: Record<string, unknown> = { ...user, sessions }
-  for (const name of PROTECTED_FIELDS) {
-    const field = fields.find((f) => "name" in f && f.name === name)
-    if (!(field && "required" in field && field.required)) {
-      delete data[name]
-    }
-  }
-  await payload.db.updateOne({
+  await req.payload.db.updateOne({
     id: user.id,
     collection: slug,
-    data,
+    data: { sessions },
     req,
     returning: false,
   })
