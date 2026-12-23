@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.8.0
+
+This release applies Payload's email verification to OAuth sign-ins, saves provider profile data on your users, and fixes problems found by testing on real PostgreSQL and MongoDB databases. **It has breaking changes, and SQL projects need a database migration.** Follow the [migration guide](https://github.com/UPDOT/payload-auth-plugin/blob/main/docs/migration-0.8.md).
+
+Tested on SQLite, PostgreSQL 17 and MongoDB 7.0, with Payload 3.90.0 and 3.97.0.
+
+### ⬆️ Before You Upgrade
+
+- **Upgrade Payload to 3.90.0 or later.** Earlier versions are no longer supported.
+- **On PostgreSQL, edit one line of the generated migration** before you run it. The guide shows which one.
+- **Remove duplicate accounts.** The database now allows each provider login only once, through a unique index on `issuerName` and `sub`.
+- **If your app uses the `apiKeys` collection, add it to your own config** before you create the migration. The plugin no longer adds it, because it never used it. The unused `verificationCode` field on users is gone too.
+- **If your users collection sets `auth.verify`, it now applies to OAuth sign-ins.** Users of providers that confirm the email address, such as Google, are verified at once. New users of other providers, such as GitHub, must click a link in one email first, so you need an email adapter.
+- **Move `deleteLinkedAccounts` from `afterDelete` to `beforeDelete`** on your users collection.
+- **Update the client and server together.** Sign-ins in progress during the upgrade must be started again.
+- **Remove `state`, `nonce` and `redirect_uri` from provider `params`.** They can no longer replace the plugin's own values.
+- **Expect an error at startup if sign-in could not work,** for example when an admin users collection has no `auth`. The message says how to fix it. Frontend setups without `auth` keep working.
+
+### ✨ New
+
+- `oauthProfile` saves provider data, such as an avatar URL or a department, on your own user fields (#80, #96, #117).
+- `AuthClient` uses the current site's address in the browser when you set no URL, so one build can run in several environments (#138).
+- `signin().oauth()` accepts the ID of your own providers, and the provider config types are exported from `payload-auth-plugin/providers` (#136).
+
+### 🔒 Security
+
+- Every OAuth and OIDC sign-in is checked to confirm that it returns to the browser that started it.
+- The password attempt limit is exact when several servers share a database.
+- A session ends when its user is marked unverified.
+
+### 🐛 Bug Fixes
+
+- Users with linked accounts can be deleted on PostgreSQL and SQLite.
+- On MongoDB, more than one unverified user can link a provider account. Before, only the first could.
+- Sign-ins with different providers or plugins, for example in two tabs, no longer interfere with each other.
+- Saving a session no longer undoes a change made to the user at the same moment.
+- `AuthClient.signout()` can be called without arguments.
+- Users collections without a `name` field use `email` as their admin title.
+
+### 📝 Documentation
+
+- New [migration guide](https://github.com/UPDOT/payload-auth-plugin/blob/main/docs/migration-0.8.md) for apps on 0.7.x.
+- The example app installs and runs again. Its admin panel no longer lets anyone with a Google account sign up as an admin.
+- Provider pages show the correct sign-in URL, and the setup guide no longer asks for `PAYLOAD_AUTH_SECRET`, which was never used.
+
 ## 0.7.15
 
 This release makes password sign-in respect two Payload security settings that it ignored before. **Everyone using `PasswordProvider` should upgrade.** There is no database migration.

@@ -15,7 +15,14 @@ This guide is for apps on 0.7.x. Do the first section for every upgrade, then re
    payload migrate
    ```
 
-   It adds the unique account index and drops the `verification_code` column from users, which nothing used. Your forgot-password email template still receives `{ verificationCode }`.
+   - If `migrate:create` asks whether a column was created or renamed, always choose **create column**. `verification_code` was removed, not renamed.
+   - **PostgreSQL only:** the generated migration fails with `constraint "payload_locked_documents_rels_api_keys_fk" does not exist`. Before you run it, open the new file and add `IF EXISTS` to that line. Skip this if you kept the `apiKeys` collection.
+
+     ```sql
+     ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_api_keys_fk";
+     ```
+
+   The migration adds the unique account index and drops the `verification_code` column from users, which nothing used. Your forgot-password email template still receives `{ verificationCode }`.
 6. Deploy the server and the client (`AuthClient`) together. Users who are in the middle of signing in must start again.
 
 ## Check for duplicate accounts
