@@ -29,6 +29,51 @@ const isSecureServerURL = (serverURL?: string): boolean => {
 const JWT_AUTH_VERSION: number =
   (payloadExports as { JWT_AUTH_VERSION?: number }).JWT_AUTH_VERSION ?? 1
 
+export function createAuthCookie({
+  name,
+  value,
+  exp,
+  collectionAuthConfig,
+  serverURL,
+}: {
+  name: string
+  value: string
+  exp: number
+  collectionAuthConfig?: SanitizedCollectionConfig["auth"] | false
+  serverURL?: string
+}): string {
+  const expires = new Date(exp * 1000)
+  if (collectionAuthConfig) {
+    const sameSite =
+      typeof collectionAuthConfig.cookies.sameSite === "string"
+        ? collectionAuthConfig.cookies.sameSite
+        : collectionAuthConfig.cookies.sameSite
+          ? "Strict"
+          : undefined
+    return generateCookie({
+      name,
+      domain: collectionAuthConfig.cookies.domain ?? undefined,
+      expires,
+      httpOnly: true,
+      path: "/",
+      returnCookieAsObject: false,
+      sameSite,
+      secure: collectionAuthConfig.cookies.secure,
+      value,
+    }) as string
+  }
+  return generateCookie({
+    name,
+    expires,
+    httpOnly: true,
+    path: "/",
+    returnCookieAsObject: false,
+    sameSite: "Lax",
+    secure: isSecureServerURL(serverURL),
+    value,
+  }) as string
+}
+
 export async function createSessionCookies(
   name: string,
   secret: string,
@@ -54,45 +99,15 @@ export async function createSessionCookies(
     .setExpirationTime(exp)
     .sign(secretKey)
 
-  const cookies: string[] = []
-  const expires = new Date(exp * 1000)
-
-  if (collectionAuthConfig) {
-    const sameSite =
-      typeof collectionAuthConfig.cookies.sameSite === "string"
-        ? collectionAuthConfig.cookies.sameSite
-        : collectionAuthConfig.cookies.sameSite
-          ? "Strict"
-          : undefined
-    const cookie = generateCookie({
-      name: name,
-      domain: collectionAuthConfig.cookies.domain ?? undefined,
-      expires,
-      httpOnly: true,
-      path: "/",
-      returnCookieAsObject: false,
-      sameSite,
-      secure: collectionAuthConfig.cookies.secure,
+  return [
+    createAuthCookie({
+      name,
       value: token,
-    }) as string
-
-    cookies.push(cookie)
-  } else {
-    const cookie = generateCookie({
-      name: name,
-      expires,
-      httpOnly: true,
-      path: "/",
-      returnCookieAsObject: false,
-      sameSite: "Lax",
-      secure: isSecureServerURL(serverURL),
-      value: token,
-    }) as string
-
-    cookies.push(cookie)
-  }
-
-  return cookies
+      exp,
+      collectionAuthConfig,
+      serverURL,
+    }),
+  ]
 }
 
 export async function verifySessionCookie(

@@ -1,6 +1,5 @@
 import * as jose from "jose"
 import {
-  generatePayloadCookie,
   getFieldsToSign,
   jwtSign,
   TypedUser,
@@ -12,8 +11,13 @@ import {
   MissingCollection,
   UserNotFoundAPIError,
 } from "../../errors/apiErrors.js"
+import { APP_COOKIE_SUFFIX } from "../../../constants.js"
 
 import { v4 as uuid } from "uuid"
+import {
+  createAuthCookie,
+  getTokenExpiration,
+} from "../../utils/cookies.js"
 import { removeExpiredSessions } from "../../utils/session.js"
 import { runInTransaction } from "../../utils/transaction.js"
 
@@ -229,10 +233,13 @@ export async function OAuthAuthentication(
       }
     }
 
+    const tokenExpiration = getTokenExpiration(
+      collectionConfig.auth ? collectionConfig.auth.tokenExpiration : undefined,
+    )
     const { exp, token } = await jwtSign({
       fieldsToSign,
       secret,
-      tokenExpiration: collectionConfig.auth.tokenExpiration,
+      tokenExpiration,
     })
 
     if (collectionConfig.hooks?.afterLogin?.length) {
@@ -295,12 +302,15 @@ export async function OAuthAuthentication(
   const successRedirectionURL = new URL(
     `${payload.config.serverURL}${successRedirectPath}`,
   )
-  const cookie = generatePayloadCookie({
-    collectionAuthConfig: collectionConfig.auth,
-    cookiePrefix: useAdmin
-      ? `${payload.config.cookiePrefix}`
-      : `__${pluginType}`,
-    token: result.token,
+  const cookieName = useAdmin
+    ? `${payload.config.cookiePrefix}-token`
+    : `__${pluginType}-${APP_COOKIE_SUFFIX}`
+  const cookie = createAuthCookie({
+    name: cookieName,
+    value: result.token,
+    exp: result.exp,
+    collectionAuthConfig: collectionConfig.auth || false,
+    serverURL: payload.config.serverURL,
   })
   const res = new Response(null, {
     status: 302,

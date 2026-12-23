@@ -198,12 +198,23 @@ export class SessionEndpointStrategy implements EndpointStrategy {
       usersCollectionSlug: string
     },
   ) {}
-  createEndpoints({ pluginType }: { pluginType: string }): Endpoint[] {
+  createEndpoints({
+    pluginType,
+    useAdmin,
+  }: {
+    pluginType: string
+    useAdmin: boolean
+  }): Endpoint[] {
     return [
       {
         path: `/${pluginType}/session/:kind`,
         handler: (request: PayloadRequest) => {
-          return SessionHandlers(request, pluginType, this.internals)
+          return SessionHandlers(
+            request,
+            pluginType,
+            this.internals,
+            useAdmin,
+          )
         },
         method: "get",
       },

@@ -13,30 +13,29 @@ export function SessionHandlers(
   internals: {
     usersCollectionSlug: string
   },
+  useAdmin: boolean,
 ) {
-  if (pluginType === "admin") {
-    // TODO: Implementation is not necessary as it is already handled by Payload. But can be customised.
-    throw new InvalidAPIRequest()
-  }
-
   const kind = request.routeParams?.kind as string
+  const cookieName = useAdmin
+    ? `${request.payload.config.cookiePrefix}-token`
+    : `__${pluginType}-${APP_COOKIE_SUFFIX}`
 
   switch (kind) {
     case "refresh":
       return SessionRefresh(
-        `__${pluginType}-${APP_COOKIE_SUFFIX}`,
+        cookieName,
         request,
         internals.usersCollectionSlug,
       )
     case "user":
       return SessionUser(
-        `__${pluginType}-${APP_COOKIE_SUFFIX}`,
+        cookieName,
         request,
         internals,
         [],
       )
     case "signout":
-      return SessionSignout(`__${pluginType}-${APP_COOKIE_SUFFIX}`, request)
+      return SessionSignout(cookieName, request)
     default:
       throw new InvalidAPIRequest()
   }
