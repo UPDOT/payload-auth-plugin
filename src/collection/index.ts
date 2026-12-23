@@ -1,5 +1,76 @@
-import type { CollectionConfig, Field } from "payload"
+import type {
+  Access,
+  CollectionConfig,
+  Field,
+  PayloadRequest,
+} from "payload"
 import { MissingCollectionSlug } from "../core/errors/consoleErrors.js"
+
+const denyAccess: Access = () => false
+
+const hasPresentId = (req: PayloadRequest): boolean => {
+  const user = req.user as { id?: unknown } | null | undefined
+  return user?.id !== undefined && user?.id !== null
+}
+
+/**
+ * Users of the collection that signs in to the admin panel keep full access,
+ * including to separate frontend users collections.
+ */
+const isAdminCollectionUser = (req: PayloadRequest): boolean => {
+  const user = req.user as { collection?: string } | null | undefined
+  return (
+    Boolean(user?.collection) &&
+    user?.collection === req.payload.config.admin.user &&
+    hasPresentId(req)
+  )
+}
+
+/**
+ * Marks the default access function so that config assembly can tell whether the
+ * caller supplied their own. The marker is a registered symbol on the function,
+ * not module state: each package entry point is bundled separately.
+ */
+const DEFAULT_ACCESS = Symbol.for("payload-auth-plugin.defaultUsersAccess")
+
+const adminOnlyAccess: Access = Object.assign(
+  (({ req }) => isAdminCollectionUser(req)) as Access,
+  { [DEFAULT_ACCESS]: true },
+)
+
+export const isDefaultUsersCreateAccess = (
+  access: Access | undefined,
+): boolean => Boolean(access && DEFAULT_ACCESS in access)
+
+const createDefaultUsersReadAccess = (slug: string): Access => ({ req }) => {
+  if (isAdminCollectionUser(req)) {
+    return true
+  }
+  const user = req.user as
+    | { id?: unknown; collection?: string }
+    | null
+    | undefined
+  if (user?.collection === slug && hasPresentId(req)) {
+    return { id: { equals: user?.id } }
+  }
+  return false
+}
+
+const usersAdminAccess = ({ req }: { req: PayloadRequest }): boolean =>
+  isAdminCollectionUser(req)
+
+const mergeAccess = (
+  defaults: NonNullable<CollectionConfig["access"]>,
+  incoming: CollectionConfig["access"] | undefined,
+): NonNullable<CollectionConfig["access"]> => {
+  const access: Record<string, unknown> = { ...defaults }
+  for (const [key, value] of Object.entries(incoming ?? {})) {
+    if (value !== undefined) {
+      access[key] = value
+    }
+  }
+  return access as NonNullable<CollectionConfig["access"]>
+}
 
 /**
  * A higher order function that takes the collection config for the argument
@@ -85,14 +156,19 @@ export const withUsersCollection = (
     ...(incomingCollection.fields ?? []),
     ...baseFields,
   ]
-  collectionConfig.access = {
-    admin: ({ req: { user } }) => Boolean(user),
-    create: ({ req: { user } }) => Boolean(user),
-    delete: ({ req: { user } }) => Boolean(user),
-    read: ({ req: { user } }) => Boolean(user),
-    update: ({ req: { user } }) => Boolean(user),
-    ...(incomingCollection.access ?? {}),
-  }
+  const usersSlug = incomingCollection.slug
+  collectionConfig.access = mergeAccess(
+    {
+      admin: usersAdminAccess,
+      create: adminOnlyAccess,
+      delete: adminOnlyAccess,
+      read: createDefaultUsersReadAccess(usersSlug),
+      readVersions: denyAccess,
+      unlock: denyAccess,
+      update: adminOnlyAccess,
+    },
+    incomingCollection.access,
+  )
   collectionConfig.admin = {
     defaultColumns: ["name", "email"],
     useAsTitle: "name",
@@ -219,14 +295,18 @@ export const withAccountCollection = (
     ...(incomingCollection.fields ?? []),
   ]
 
-  collectionConfig.access = {
-    admin: ({ req: { user } }) => Boolean(user),
-    read: ({ req: { user } }) => Boolean(user),
-    create: () => false,
-    update: () => false,
-    delete: () => true,
-    ...(incomingCollection.access ?? {}),
-  }
+  collectionConfig.access = mergeAccess(
+    {
+      admin: () => false,
+      read: denyAccess,
+      create: denyAccess,
+      update: denyAccess,
+      delete: denyAccess,
+      readVersions: denyAccess,
+      unlock: denyAccess,
+    },
+    incomingCollection.access,
+  )
   collectionConfig.admin = {
     defaultColumns: ["issuerName", "scope", "user"],
     useAsTitle: "id",

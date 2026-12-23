@@ -46,6 +46,7 @@ import {
 import { formatSlug } from "./core/utils/slug.js"
 import { preflightCollectionCheck } from "./core/preflights/collections.js"
 import { generateAPIKeysCollection } from "./collection/auto-generates/APIKeys.js"
+import { isDefaultUsersCreateAccess } from "./collection/index.js"
 
 /**
  * Adds authentication to the Payload app.
@@ -207,7 +208,34 @@ export const authPlugin =
     )
     const sessionEndpoints = endpointsFactory.createEndpoints("session")
     const existingCollections = config.collections ?? []
-    const collections = [...existingCollections]
+    const adminUserCollectionSlug =
+      config.admin?.user ||
+      existingCollections.find((collection) => Boolean(collection.auth))
+        ?.slug
+    const collections = existingCollections.map((collection) => {
+      if (
+        collection.slug !== usersCollectionSlug ||
+        !collection.auth ||
+        !isDefaultUsersCreateAccess(collection.access?.create) ||
+        adminUserCollectionSlug === usersCollectionSlug ||
+        collection.endpoints === false
+      ) {
+        return collection
+      }
+      const firstRegisterDenial: Endpoint = {
+        path: "/first-register",
+        method: "post",
+        handler: () =>
+          Response.json(
+            { message: "Forbidden" },
+            { status: 403 },
+          ),
+      }
+      return {
+        ...collection,
+        endpoints: [firstRegisterDenial, ...(collection.endpoints ?? [])],
+      }
+    })
     if (!collections.some((collection) => collection.slug === "apiKeys")) {
       collections.push(generateAPIKeysCollection(existingCollections))
     }

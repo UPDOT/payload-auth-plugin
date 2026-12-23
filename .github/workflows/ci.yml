@@ -38,6 +38,9 @@ jobs:
       - name: Verify exports and declaration paths
         run: node tests/exports.mjs
 
+      - name: Verify behaviour of the built package
+        run: node tests/built.mjs
+
   payload-3-48:
     # Disposable compatibility leg: 0.7.14 still declares a ^3.0.0 peer range.
     runs-on: ubuntu-latest
