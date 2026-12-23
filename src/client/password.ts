@@ -15,6 +15,7 @@ export const passwordSignin = async (
 ): Promise<AuthPluginOutput> => {
   const response = await fetch(`${opts.baseURL}/api/${opts.name}/auth/signin`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   })
 
@@ -52,6 +53,7 @@ export const passwordSignup = async (
 ): Promise<AuthPluginOutput> => {
   const response = await fetch(`${opts.baseURL}/api/${opts.name}/auth/signup`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   })
   if (response.redirected) {
@@ -86,6 +88,7 @@ export const forgotPassword = async (
     `${opts.baseURL}/api/${opts.name}/auth/forgot-password?stage=init`,
     {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     },
   )
@@ -113,6 +116,7 @@ export const recoverPassword = async (
     `${opts.baseURL}/api/${opts.name}/auth/forgot-password?stage=verify`,
     {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     },
   )
@@ -130,7 +134,8 @@ export const recoverPassword = async (
 
 export interface PasswordResetPayload {
   email: string
-  password: string
+  currentPassword: string
+  newPassword: string
 }
 export const resetPassword = async (
   opts: BaseOptions,
@@ -140,6 +145,7 @@ export const resetPassword = async (
     `${opts.baseURL}/api/${opts.name}/auth/reset-password`,
     {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     },
   )

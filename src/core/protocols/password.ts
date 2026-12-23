@@ -5,7 +5,6 @@ import {
   type Where,
 } from "payload"
 import * as jose from "jose"
-import { v4 as uuid } from "uuid"
 import { APP_COOKIE_SUFFIX } from "../../constants.js"
 import {
   ErrorKind,
@@ -20,7 +19,6 @@ import {
   MissingCollection,
   MissingOrInvalidVerification,
   UnauthorizedAPIRequest,
-  UserNotFoundAPIError,
 } from "../errors/apiErrors.js"
 import {
   createSessionCookies,
@@ -38,7 +36,7 @@ import {
   isCanonicalRecoveryCode,
   replace,
 } from "../utils/recovery.js"
-import { removeExpiredSessions } from "../utils/session.js"
+import { addSession } from "../utils/session.js"
 import { validateSignupUserInfo } from "../utils/signup.js"
 
 const redirectWithSession = async (
@@ -78,6 +76,26 @@ const redirectWithSession = async (
   return res
 }
 
+const verifyPluginPassword = async (
+  userRecord: Record<string, any>,
+  password: string,
+) => {
+  const hash = userRecord.hashedPassword
+  const salt = userRecord.hashSalt ?? userRecord.salt
+  if (typeof hash !== "string" || typeof salt !== "string") {
+    return false
+  }
+  const iterations =
+    typeof userRecord.hashIterations === "number"
+      ? userRecord.hashIterations
+      : 600000
+  try {
+    return await verifyPassword(password, hash, salt, iterations)
+  } catch {
+    return false
+  }
+}
+
 export const PasswordSignin = async (
   pluginType: string,
   request: PayloadRequest,
@@ -106,22 +124,16 @@ export const PasswordSignin = async (
       email: { equals: email },
     },
     limit: 1,
+    depth: 0,
+    showHiddenFields: true,
   })
 
   if (docs.length !== 1) {
-    return new UserNotFoundAPIError()
-  }
-  const userRecord = docs[0]
-  if (!userRecord.hashedPassword) {
     return new InvalidCredentials()
   }
+  const userRecord = docs[0]
 
-  const isVerified = await verifyPassword(
-    body.password,
-    userRecord.hashedPassword,
-    userRecord.hashSalt,
-    userRecord.hashIterations,
-  )
+  const isVerified = await verifyPluginPassword(userRecord, body.password)
   if (!isVerified) {
     return new InvalidCredentials()
   }
@@ -137,27 +149,14 @@ export const PasswordSignin = async (
     collectionConfig.auth ? collectionConfig.auth.tokenExpiration : undefined,
   )
   const sessionID =
-    collectionConfig.auth && collectionConfig.auth.useSessions ? uuid() : null
-
-  if (collectionConfig.auth && collectionConfig.auth.useSessions) {
-    const now = new Date()
-    const tokenExpInMs = tokenExpiration * 1000
-    const expiresAt = new Date(now.getTime() + tokenExpInMs)
-    const session = { id: sessionID, createdAt: now, expiresAt }
-    if (!userRecord["sessions"]?.length) {
-      userRecord["sessions"] = [session]
-    } else {
-      userRecord.sessions = removeExpiredSessions(userRecord.sessions)
-      userRecord.sessions.push(session)
-    }
-    await payload.db.updateOne({
-      id: userRecord.id,
-      collection: internal.usersCollectionSlug,
-      data: userRecord,
-      req: request,
-      returning: false,
-    })
-  }
+    collectionConfig.auth && collectionConfig.auth.useSessions
+      ? await addSession(
+          request,
+          internal.usersCollectionSlug,
+          userRecord.id,
+          tokenExpiration,
+        )
+      : null
 
   const cookieName = useAdmin
     ? `${payload.config.cookiePrefix}-token`
@@ -271,27 +270,14 @@ export const PasswordSignup = async (
       collectionConfig.auth ? collectionConfig.auth.tokenExpiration : undefined,
     )
     const sessionID =
-      collectionConfig.auth && collectionConfig.auth.useSessions ? uuid() : null
-
-    if (collectionConfig.auth && collectionConfig.auth.useSessions) {
-      const now = new Date()
-      const tokenExpInMs = tokenExpiration * 1000
-      const expiresAt = new Date(now.getTime() + tokenExpInMs)
-      const session = { id: sessionID, createdAt: now, expiresAt }
-      if (!userRecord["sessions"]?.length) {
-        userRecord["sessions"] = [session]
-      } else {
-        userRecord.sessions = removeExpiredSessions(userRecord.sessions)
-        userRecord.sessions.push(session)
-      }
-      await payload.db.updateOne({
-        id: userRecord.id,
-        collection: internal.usersCollectionSlug,
-        data: userRecord,
-        req: request,
-        returning: false,
-      })
-    }
+      collectionConfig.auth && collectionConfig.auth.useSessions
+        ? await addSession(
+            request,
+            internal.usersCollectionSlug,
+            userRecord.id,
+            tokenExpiration,
+          )
+        : null
 
     const cookieName = useAdmin
       ? `${payload.config.cookiePrefix}-token`
@@ -576,19 +562,16 @@ export const ResetPassword = async (
       email: { equals: email },
     },
     limit: 1,
+    depth: 0,
+    showHiddenFields: true,
   })
 
   if (docs.length !== 1) {
-    return new UserNotFoundAPIError()
+    return new InvalidCredentials()
   }
 
   const user = docs[0]
-  const isVerified = await verifyPassword(
-    body.currentPassword,
-    user.hashedPassword,
-    user.hashSalt,
-    user.hashIterations,
-  )
+  const isVerified = await verifyPluginPassword(user, body.currentPassword)
   if (!isVerified) {
     return new InvalidCredentials()
   }
