@@ -251,7 +251,7 @@ export default function SignInPage() {
 
 Unknown email no longer returns `404`: it returns `400` with the same response body as a wrong password, so sign-in does not reveal whether an email exists.
 
-Password sign-in also follows the users collection's `auth.maxLoginAttempts` and `auth.lockTime` settings (Payload's defaults are 5 tries and 10 minutes when `auth` is on). A locked account receives the same reply as a wrong password. Completing password recovery unlocks the account. When `auth.verify` is on, unverified users cannot sign in with a password and `allowAutoSignin` does not sign them in, so a working email adapter is required for the verification email. Recovery does not verify the email address. OAuth sign-in is unchanged by these settings.
+Password sign-in also follows the users collection's `auth.maxLoginAttempts` and `auth.lockTime` settings (Payload's defaults are 5 tries and 10 minutes when `auth` is on). Changing a password with `resetPassword()` uses the same count, so wrong current passwords there can also lock sign-in. A locked account receives the same reply as a wrong password. Completing password recovery unlocks the account. When `auth.verify` is on, unverified users cannot sign in with a password and `allowAutoSignin` does not sign them in, so a working email adapter is required for the verification email. Recovery does not verify the email address. OAuth sign-in is unchanged by these settings.
 
 ---
 

@@ -476,7 +476,7 @@ test(
 )
 
 test(
-  "authenticated password change clears lock without verifying",
+  "password change waits for the lock, then clears it without verifying",
   async (t) => {
     const f = await boot(t, {
       auth: { verify: true, maxLoginAttempts: 2, lockTime: 60_000 },
@@ -498,16 +498,23 @@ test(
     a.equal(r.loginAttempts, 2)
     a.ok(new Date(r.lockUntil).getTime() > Date.now())
 
-    const res = await f.post(
-      "reset-password",
-      {
-        email,
-        currentPassword: password,
-        newPassword: "changed-123",
-      },
-      cookie,
-    )
-    a.equal(res.status, 201)
+    const change = () =>
+      f.post(
+        "reset-password",
+        {
+          email,
+          currentPassword: password,
+          newPassword: "changed-123",
+        },
+        cookie,
+      )
+    a.equal((await change()).status, 400, "a lock also stops changes")
+    r = await raw(f)
+    a.equal(r.loginAttempts, 2)
+    a.ok(new Date(r.lockUntil).getTime() > Date.now())
+
+    await f.set({ lockUntil: new Date(Date.now() - 1000).toISOString() })
+    a.equal((await change()).status, 201)
     r = await raw(f)
     a.equal(r.loginAttempts, 0)
     a.equal(r.lockUntil, null)

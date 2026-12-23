@@ -409,7 +409,7 @@ async resetPassword(payload: PasswordResetPayload): Promise<AuthPluginOutput>
 | `currentPassword` | `string` | Yes | The user's current password. |
 | `newPassword` | `string` | Yes | The new plaintext password to set. |
 
-Calls `POST /api/{name}/auth/reset-password`. A missing session cookie returns `403`; an invalid session returns `401`. The email must belong to the session's own user, otherwise the endpoint returns `400` without changing anything. A successful reset returns `201`, clears outstanding recovery state and native Payload reset fields, and ends all stored sessions for that user. With `useSessions: false`, already issued tokens remain valid until they expire.
+Calls `POST /api/{name}/auth/reset-password`. A missing session cookie returns `403`; an invalid session returns `401`. The email must belong to the session's own user, otherwise the endpoint returns `400` without changing anything. Wrong current passwords count towards the same limit as sign-in (`auth.maxLoginAttempts` and `auth.lockTime`). While the account is locked, the endpoint returns the same `400` as for a wrong password. A successful reset returns `201`, clears outstanding recovery state and native Payload reset fields, and ends all stored sessions for that user. With `useSessions: false`, already issued tokens remain valid until they expire.
 
 **Example:**
 

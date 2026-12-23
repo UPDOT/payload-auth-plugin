@@ -652,6 +652,30 @@ export const ResetPassword = async (
   if (user.id !== live.user.id) {
     return new InvalidCredentials()
   }
+
+  const collectionConfig = findCollectionConfig(
+    request,
+    internal.usersCollectionSlug,
+  )
+  const policy = collectionConfig ? lockPolicy(collectionConfig) : null
+  const hasPassword =
+    typeof user.hashedPassword === "string" &&
+    typeof (user.hashSalt ?? user.salt) === "string"
+  // Shares the sign-in count, so a stolen session gets no extra guesses.
+  if (
+    policy &&
+    hasPassword &&
+    !(await reserveAttempt(
+      request,
+      internal.usersCollectionSlug,
+      user.id,
+      policy,
+    ))
+  ) {
+    await runDummyPasswordCheck()
+    return new InvalidCredentials()
+  }
+
   const isVerified = await verifyPluginPassword(user, body.currentPassword)
   if (!isVerified) {
     return new InvalidCredentials()
@@ -671,11 +695,7 @@ export const ResetPassword = async (
     verificationKind: null,
     verificationTokenExpire: null,
   }
-  const collectionConfig = findCollectionConfig(
-    request,
-    internal.usersCollectionSlug,
-  )
-  if (collectionConfig && lockPolicy(collectionConfig)) {
+  if (policy) {
     credentialUpdate.loginAttempts = 0
     credentialUpdate.lockUntil = null
   }
