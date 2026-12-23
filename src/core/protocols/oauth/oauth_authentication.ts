@@ -22,6 +22,10 @@ import {
 } from "../../utils/cookies.js"
 import { addSession } from "../../utils/session.js"
 import { runInTransaction } from "../../utils/transaction.js"
+import {
+  findNormalizedEmailMatches,
+  linkVerifiedLocalAccount,
+} from "./link.js"
 
 const isBlankIdentifier = (value: unknown): boolean =>
   (typeof value !== "string" && typeof value !== "number") ||
@@ -130,6 +134,7 @@ export async function OAuthAuthentication(
     refresh_token?: string
     expires_in?: number
     claims?: Record<string, unknown> | undefined
+    canLink?: boolean | undefined
   },
 ): Promise<Response> {
   const {
@@ -199,29 +204,59 @@ export async function OAuthAuthentication(
       if (normalizedEmail === "") {
         throw new MissingEmailAPIError()
       }
-      userRecord = await _createUser({
-        email: normalizedEmail,
-        name: name ?? "",
+      const emailMatches = await findNormalizedEmailMatches(
         request,
-        collections,
-        allowOAuthAutoSignUp,
-      })
-      if (userRecord) {
-        await payload.db.create({
-          collection: collections.accountsCollection,
-          data: {
-            scope,
-            name: name ?? "",
-            picture: picture ?? "",
-            issuerName: issuer,
-            access_token,
-            refresh_token,
-            expires_in,
-            sub,
-            user: userRecord.id,
-          },
-          req: request,
+        collections.usersCollection,
+        normalizedEmail,
+      )
+      if (emailMatches.length > 1) {
+        throw new AuthenticationFailed()
+      }
+      if (emailMatches.length === 1) {
+        userRecord =
+          account.canLink === true
+            ? await linkVerifiedLocalAccount({
+                request,
+                usersCollection: collections.usersCollection,
+                accountsCollection: collections.accountsCollection,
+                ownerId: emailMatches[0].id,
+                account: {
+                  issuer,
+                  sub,
+                  scope,
+                  name: name ?? "",
+                  picture: picture ?? "",
+                  access_token,
+                  refresh_token,
+                  expires_in,
+                },
+              })
+            : null
+      } else {
+        userRecord = await _createUser({
+          email: normalizedEmail,
+          name: name ?? "",
+          request,
+          collections,
+          allowOAuthAutoSignUp,
         })
+        if (userRecord) {
+          await payload.db.create({
+            collection: collections.accountsCollection,
+            data: {
+              scope,
+              name: name ?? "",
+              picture: picture ?? "",
+              issuerName: issuer,
+              access_token,
+              refresh_token,
+              expires_in,
+              sub,
+              user: userRecord.id,
+            },
+            req: request,
+          })
+        }
       }
     }
     if (!userRecord) {

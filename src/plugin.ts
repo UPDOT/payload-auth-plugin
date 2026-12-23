@@ -111,6 +111,12 @@ interface PluginOptions {
   /**
    * Allow verified provider emails to link to an existing user account.
    *
+   * Only providers that explicitly report the address as verified can link.
+   * Unless Payload has verified the local user (`auth.verify`), linking removes
+   * their password, pending password resets and sessions, because someone else
+   * may have registered the address first. With `auth.useSessions` off, tokens
+   * issued before linking stay valid until they expire.
+   *
    * @default false
    *
    */
