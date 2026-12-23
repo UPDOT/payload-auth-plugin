@@ -254,10 +254,37 @@ export const authPlugin =
     if (!collections.some((collection) => collection.slug === "apiKeys")) {
       collections.push(generateAPIKeysCollection(existingCollections))
     }
-    if (collections.some((collection) => collection.slug === name)) {
+
+    const collision = collections.find(
+      (collection) =>
+        collection.slug === name || collection.slug === pluginOptions.name,
+    )
+    if (collision) {
+      const renamed = `${name}-auth`
       console.warn(
-        `[payload-auth-plugin] Plugin name "${pluginOptions.name}" formats to "${name}", which collides with an existing collection slug "${name}". Rename the plugin name, for example to "${name}-auth", to avoid route collisions.`,
+        `[payload-auth-plugin] Plugin "${pluginOptions.name}" formats to "${name}" and collides with collection "${collision.slug}". Auth routes can return 404. Rename the plugin to e.g. "${renamed}", update each provider callback URL (/api/${renamed}/oauth/callback/{provider}), and use new AuthClient("${renamed}").`,
       )
+    }
+
+    const usersConfig = collections.find(
+      (collection) => collection.slug === usersCollectionSlug,
+    )
+    const auth = usersConfig?.auth
+    const disabled =
+      auth && typeof auth === "object" ? auth.disableLocalStrategy : undefined
+    if (disabled && typeof auth === "object") {
+      const keepsFields = typeof disabled === "object" && disabled.enableFields
+      // Payload refuses its own login cookie for these collections. The plugin's
+      // cookie works as long as sessions have a field, or are not stored at all.
+      if (pluginOptions.useAdmin) {
+        console.warn(
+          `[payload-auth-plugin] Collection "${usersCollectionSlug}" sets auth.disableLocalStrategy, and current Payload versions reject admin sessions for such collections. Users will return to the login page after signing in. Remove disableLocalStrategy.`,
+        )
+      } else if (!keepsFields && auth.useSessions !== false) {
+        console.warn(
+          `[payload-auth-plugin] Collection "${usersCollectionSlug}" sets auth.disableLocalStrategy, so Payload adds no field to store sessions in. Users will be signed out right after signing in. Remove disableLocalStrategy, or set auth.useSessions to false.`,
+        )
+      }
     }
     return {
       ...config,

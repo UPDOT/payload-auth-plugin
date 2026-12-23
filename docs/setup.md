@@ -58,7 +58,7 @@ Source: [`src/collection/index.ts`](../src/collection/index.ts)
 
 Use `withUsersCollection` to wrap your base collection config. The wrapper injects authentication-related fields (`hashedPassword`, `hashSalt`, `verificationCode`, etc.) and applies sensible default access rules.
 
-> **Important:** Do **not** set `auth: true` on the collection config you pass in. The plugin manages authentication itself and its fields would conflict with Payload's built-in auth fields.
+> **Payload `auth`:** Turn on `auth` (`true` or an options object) for the collection used by the admin panel, or to set `tokenExpiration`, `cookies` and `useSessions`. Without it, sessions last 2 hours. Do not add your own fields named `salt` or `hash`; Payload reserves them. See [Session Management](./session-management.md).
 
 ```ts
 // src/collections/Users.ts

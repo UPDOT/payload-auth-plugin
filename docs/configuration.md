@@ -80,7 +80,7 @@ A **unique** slug-safe identifier for this plugin instance. It is used to:
 - Distinguish session cookies when multiple plugin instances are registered
 - Match the `name` passed to `new AuthClient(name)` on the client side
 
-The value is automatically slug-formatted (lowercased, spaces replaced with hyphens).
+The value is automatically slug-formatted for endpoint and cookie namespaces (lowercased, spaces replaced with hyphens, other punctuation removed).
 
 ```ts
 authPlugin({
@@ -90,9 +90,11 @@ authPlugin({
 })
 ```
 
-> **Important:** The `name` you use here must exactly match the first argument you pass to `new AuthClient(name)` on the client side.
+> **Important:** The first argument you pass to `new AuthClient(name)` must match this plugin's formatted endpoint name (see below). `AuthClient` sends it as supplied, without slug formatting.
 
-The formatted name must also be unique and must not collide with an existing collection slug. The plugin logs a warning when the formatted `name` matches a collection slug. Rename the plugin (for example to `<name>-auth`) and update the callback URLs registered with your OAuth providers and any client configuration.
+The `name` must be unique and must not match a collection slug, either as you typed it or in its formatted form. Payload would send the auth routes to that collection and they would return `404`. The plugin warns about this at startup.
+
+To fix a collision, rename the plugin (for example to `<name>-auth`), update each provider callback URL to `/api/<new-name>/oauth/callback/{provider}`, and use `new AuthClient("<new-name>")`. Update any other configuration that references the old name.
 
 ---
 
@@ -141,6 +143,10 @@ The plugin uses this slug to:
 - Look up and create user records during sign-in / sign-up
 - Read user data when building the session payload
 - Scope password-auth operations to the correct collection
+
+> **Avoid `auth.disableLocalStrategy`:** With `useAdmin: true`, current Payload versions reject the login cookie for such collections, so users return to the login page after signing in. For other plugin instances it works only with `auth.useSessions: false` or `disableLocalStrategy: { enableFields: true }`. The plugin warns at startup about the setups that cannot work.
+
+> **Users created before their first OAuth sign-in** are refused unless you set [`allowVerifiedLink: true`](#allowverifiedlink). The provider must confirm the email, and the database must support transactions. For SQLite, pass `transactionOptions: {}` to `sqliteAdapter`.
 
 ---
 
