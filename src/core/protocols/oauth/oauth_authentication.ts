@@ -16,11 +16,13 @@ import {
   UserNotFoundAPIError,
 } from "../../errors/apiErrors.js"
 import { APP_COOKIE_SUFFIX } from "../../../constants.js"
+import type { OAuthProfileMapping } from "../../../types.js"
 
 import {
   createAuthCookie,
   getTokenExpiration,
 } from "../../utils/cookies.js"
+import { mapOAuthProfile } from "../../utils/oauthProfile.js"
 import {
   addSession,
   isUnverifiedAccount,
@@ -66,6 +68,20 @@ const getOwnerId = (user: unknown): string | number | null => {
   return null
 }
 
+type ProfilePatch = Record<string, string | number | boolean | null>
+
+const detachRecord = (value: unknown): Record<string, unknown> => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {}
+  }
+  try {
+    const copy = JSON.parse(JSON.stringify(value))
+    return copy && typeof copy === "object" && !Array.isArray(copy) ? copy : {}
+  } catch {
+    return {}
+  }
+}
+
 async function _createUser({
   email,
   name,
@@ -73,6 +89,8 @@ async function _createUser({
   request,
   allowOAuthAutoSignUp,
   verified = false,
+  mapping,
+  mapProfile,
 }: {
   email: string
   name: string
@@ -83,6 +101,8 @@ async function _createUser({
   request: PayloadRequest
   allowOAuthAutoSignUp: boolean
   verified?: boolean
+  mapping?: OAuthProfileMapping | undefined
+  mapProfile?: (() => ProfilePatch) | undefined
 }) {
   const { payload } = request
   const existingUsers = (await payload.db.find({
@@ -106,10 +126,16 @@ async function _createUser({
     return null
   }
 
-  const data: Record<string, unknown> = {
-    email,
-    name,
+  const data: Record<string, unknown> = {}
+  if (mapProfile) {
+    Object.assign(data, mapProfile())
+    if (!mapping?.fields.includes("name")) {
+      data.name = name
+    }
+  } else {
+    data.name = name
   }
+  data.email = email
   const hasAuthEnabled = Boolean(
     payload.collections[collections.usersCollection].config.auth,
   )
@@ -185,6 +211,9 @@ export async function OAuthAuthentication(
     canLink?: boolean | undefined
     verifiedEmail?: string | undefined
     syntheticEmail?: boolean | undefined
+    provider?: string | undefined
+    userInfo?: Record<string, unknown> | undefined
+    oauthProfile?: OAuthProfileMapping | undefined
   },
 ): Promise<Response> {
   const {
@@ -197,6 +226,7 @@ export async function OAuthAuthentication(
     refresh_token,
     expires_in,
     claims,
+    oauthProfile,
   } = account
   const { payload } = request
   const collectionConfig = payload.config.collections.find(
@@ -224,6 +254,33 @@ export async function OAuthAuthentication(
     const sub = normalizeSubject(account.sub)
     if (isBlankIdentifier(issuer) || sub === null) {
       throw new InvalidAPIRequest()
+    }
+    const mapProfile = (): ProfilePatch => {
+      if (!oauthProfile) return {}
+      return mapOAuthProfile(oauthProfile, collectionConfig.fields, {
+        provider: account.provider ?? "",
+        issuer,
+        sub,
+        name: name ?? "",
+        picture: picture ?? "",
+        userInfo: detachRecord(account.userInfo),
+        claims: detachRecord(claims),
+      })
+    }
+    const updateExistingProfile = async (
+      owner: JsonObject & TypeWithID,
+    ): Promise<void> => {
+      if (oauthProfile?.updateOnSignIn !== true) return
+      const patch = mapProfile()
+      if (Object.keys(patch).length === 0) return
+      await payload.update({
+        collection: collections.usersCollection,
+        id: owner.id,
+        data: patch,
+        req: request,
+        overrideAccess: true,
+        depth: 0,
+      })
     }
     let userRecord: (JsonObject & TypeWithID) | null = null
     const accountRecords = (await payload.db.find({
@@ -286,6 +343,7 @@ export async function OAuthAuthentication(
         }
       }
       userRecord = owner
+      await updateExistingProfile(owner)
       await payload.db.updateOne({
         collection: collections.accountsCollection,
         id: accountRecord.id,
@@ -330,6 +388,7 @@ export async function OAuthAuthentication(
               expires_in,
             },
           })
+          await updateExistingProfile(userRecord)
         } else {
           payload.logger.warn(
             "[payload-auth-plugin] OAuth sign-in refused because an existing user matches this email and account linking is disabled. Set allowVerifiedLink: true and ensure the provider supplies verified email evidence to link an existing account.",
@@ -352,6 +411,7 @@ export async function OAuthAuthentication(
           collections,
           allowOAuthAutoSignUp,
           verified,
+          ...(oauthProfile ? { mapping: oauthProfile, mapProfile } : {}),
         })
         if (userRecord) {
           await payload.db.create({

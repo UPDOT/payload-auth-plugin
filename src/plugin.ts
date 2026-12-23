@@ -201,7 +201,11 @@ export const authPlugin =
     if (Object.keys(oauthProviders).length > 0) {
       endpointsFactory.registerStrategy(
         "oauth",
-        new OAuthEndpointStrategy(oauthProviders, allowVerifiedLink ?? false),
+        new OAuthEndpointStrategy(
+          oauthProviders,
+          allowVerifiedLink ?? false,
+          pluginOptions.oauthProfile,
+        ),
       )
       oauthEndpoints = endpointsFactory.createEndpoints("oauth")
     }

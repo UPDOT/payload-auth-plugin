@@ -1,7 +1,11 @@
 import * as oauth from "oauth4webapi"
 import { parseCookies, type PayloadRequest } from "payload"
 import { generateProviderCustomEmail } from "../../../providers/utils.js"
-import type { AccountInfo, OAuth2ProviderConfig } from "../../../types.js"
+import type {
+  AccountInfo,
+  OAuth2ProviderConfig,
+  OAuthProfileMapping,
+} from "../../../types.js"
 import {
   AuthenticationFailed,
   InvalidAPIRequest,
@@ -141,6 +145,11 @@ export async function OAuth2Callback(
     }
   ).allowVerifiedLink === true
   const canLink = allowVerifiedLink && hasVerifiedEmail
+  const oauthProfile = (
+    providerConfig as OAuth2ProviderConfig & {
+      oauthProfile?: OAuthProfileMapping | undefined
+    }
+  ).oauthProfile
   const userData = {
     email,
     name: typeof mapped.name === "string" ? mapped.name : "",
@@ -158,6 +167,9 @@ export async function OAuth2Callback(
     ...(canLink ? { canLink: true } : {}),
     ...(hasVerifiedEmail ? { verifiedEmail: email } : {}),
     ...(hasSyntheticEmail ? { syntheticEmail: true } : {}),
+    provider: providerConfig.id,
+    userInfo,
+    ...(oauthProfile ? { oauthProfile } : {}),
   }
 
   return await OAuthAuthentication(

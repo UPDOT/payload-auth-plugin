@@ -1,7 +1,10 @@
 import * as oauth from "oauth4webapi"
 import { parseCookies, type PayloadRequest } from "payload"
 import { generateProviderCustomEmail } from "../../../providers/utils.js"
-import type { OIDCProviderConfig } from "../../../types.js"
+import type {
+  OAuthProfileMapping,
+  OIDCProviderConfig,
+} from "../../../types.js"
 import {
   InternalServerError,
   MissingEmailAPIError,
@@ -137,6 +140,11 @@ export async function OIDCCallback(
   const canLink = allowVerifiedLink && oidcVerified
   const verifiedEmail = oidcVerified && !hasSyntheticEmail ? email : undefined
 
+  const oauthProfile = (
+    providerConfig as OIDCProviderConfig & {
+      oauthProfile?: OAuthProfileMapping | undefined
+    }
+  ).oauthProfile
   const userData = {
     email,
     name: result.name ?? "",
@@ -155,6 +163,9 @@ export async function OIDCCallback(
     ...(canLink ? { canLink: true } : {}),
     ...(verifiedEmail ? { verifiedEmail } : {}),
     ...(hasSyntheticEmail ? { syntheticEmail: true } : {}),
+    provider: providerConfig.id,
+    userInfo: result,
+    ...(oauthProfile ? { oauthProfile } : {}),
   }
 
   return await OAuthAuthentication(

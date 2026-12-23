@@ -1,6 +1,7 @@
 import type { BasePayload, Endpoint, PayloadRequest } from "payload"
 import type {
   AccountInfo,
+  OAuthProfileMapping,
   OAuthProviderConfig,
   PasswordProviderConfig,
 } from "../types.js"
@@ -12,6 +13,7 @@ import { SessionHandlers } from "./routeHandlers/session.js"
 
 type OAuthStrategyProvider = OAuthProviderConfig & {
   allowVerifiedLink: boolean
+  oauthProfile?: OAuthProfileMapping | undefined
 }
 /**
  * Base interface for all endpoint strategies. Useful to keep extending for providers with
@@ -40,12 +42,14 @@ export class OAuthEndpointStrategy implements EndpointStrategy {
   constructor(
     providers: Record<string, OAuthProviderConfig>,
     allowVerifiedLink = false,
+    oauthProfile?: OAuthProfileMapping | undefined,
   ) {
     const copies: Record<string, OAuthStrategyProvider> = Object.create(null)
     for (const [id, provider] of Object.entries(providers)) {
       copies[id] = {
         ...provider,
         allowVerifiedLink: allowVerifiedLink === true,
+        ...(oauthProfile ? { oauthProfile } : {}),
       }
     }
     this.providers = copies

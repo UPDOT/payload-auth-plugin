@@ -325,7 +325,7 @@ authPlugin({
 Saves data from an OAuth or OIDC provider on your own user fields when a user signs up. Existing users are only updated if you set `updateOnSignIn: true`, which overwrites edits made in your app.
 
 - **`fields`**: the user fields that may be filled. Each must be a top-level field that holds a single value (`text`, `textarea`, `number`, `checkbox`, `select`, `radio` or `date`). A wrong name stops the app at startup.
-- **`map`**: receives `{ provider, issuer, sub, name, picture, userInfo, claims }` and returns the values to save. `userInfo` is the provider's own response, and `claims` holds the ID token claims of OIDC providers. Leave a field out to keep its value, or return `null` to clear it. It cannot be async. If it throws or returns a wrong value, the sign-in fails and the server log names the field.
+- **`map`**: receives `{ provider, issuer, sub, name, picture, userInfo, claims }` and returns the values to save. `userInfo` is a copy of the provider's own response, and `claims` is a copy of the ID token claims of OIDC providers (`{}` for OAuth 2.0 providers). On later sign-ins, leave a field out to keep its value, or return `null` to clear it. It cannot be async. If it throws or returns a wrong value, the sign-in fails; for a wrong value the server log names the field.
 
 > **Never map roles or permissions.** Users can edit much of their provider profile. The plugin refuses common names such as `role`, `permissions` and `email`, but it cannot recognise your own names for them.
 
