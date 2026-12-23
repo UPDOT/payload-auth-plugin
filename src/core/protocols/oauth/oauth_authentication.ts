@@ -186,6 +186,7 @@ export async function OAuthAuthentication(
       userRecord.sessions = removeExpiredSessions(userRecord.sessions)
       userRecord.sessions.push(session)
     }
+    userRecord.claims = claims
     userRecord.updatedAt = null
     const r = await payload.db.updateOne({
       id: userRecord.id,

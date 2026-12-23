@@ -70,7 +70,6 @@ export const withUsersCollection = (
       name: "claims",
       label: "Claims",
       type: "json",
-      hidden: true,
     },
   ]
   if (!incomingCollection.fields?.find((field) => field.type === "email")) {
