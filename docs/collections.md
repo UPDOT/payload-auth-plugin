@@ -220,7 +220,7 @@ These fields are **prepended** to the `fields` array you provide (plugin fields 
 | `name` | `text` | No | Display name as returned by the provider |
 | `picture` | `text` | No | Avatar URL from the provider |
 | `user` | `relationship` | Yes | Reference to the Users collection (`hasMany: false`) |
-| `issuerName` | `text` | Yes | Provider slug (e.g. `google`, `github`, `password`, `Passkey`) |
+| `issuerName` | `text` | Yes | The provider's issuer URL (e.g. `https://accounts.google.com`) |
 | `scope` | `text` | No | OAuth scopes granted (space-separated string) |
 | `sub` | `text` | Yes | Provider's unique subject identifier (the user's ID at the provider) |
 | `access_token` | `text` | No | OAuth access token (stored for server-side API calls) |
@@ -238,6 +238,12 @@ These fields are **prepended** to the `fields` array you provide (plugin fields 
 | `transports` | `json` | Yes | Allowed transports (e.g. `["internal", "usb"]`) |
 | `deviceType` | `text` | Yes | `singleDevice` or `multiDevice` |
 | `backedUp` | `checkbox` | Yes | Whether the passkey is backed up to the cloud |
+
+### Unique Index
+
+The collection gets a unique index on `issuerName` and `sub`, so the database refuses a second account for the same provider login. Your own `indexes` are kept.
+
+If your database already has duplicates, remove them before you create the index. Check which user each row belongs to first: deleting the wrong row moves that sign-in to another user.
 
 ### Default Access Rules
 
@@ -372,7 +378,7 @@ When a User document is deleted (via the Payload admin UI or API), the hook runs
 │                             │
 │  id          (string)       │
 │  user        (relationship) │──► Users
-│  issuerName  (text)         │  e.g. 'google', 'github'
+│  issuerName  (text)         │  the provider's issuer URL
 │  sub         (text)         │  provider user ID
 │  access_token (text)        │
 │  refresh_token (text)       │

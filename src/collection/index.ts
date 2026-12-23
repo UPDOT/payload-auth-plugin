@@ -368,6 +368,18 @@ export const withAccountCollection = (
     useAsTitle: "id",
     ...incomingCollection.admin,
   }
+  const incomingIndexes = incomingCollection.indexes ?? []
+  const isIssuerSubIndex = (index: NonNullable<CollectionConfig["indexes"]>[number]) =>
+    index.fields.length === 2 &&
+    index.fields.includes("issuerName") &&
+    index.fields.includes("sub")
+  collectionConfig.indexes = incomingIndexes.some(isIssuerSubIndex)
+    ? incomingIndexes.map((index) =>
+        isIssuerSubIndex(index) && index.unique !== true
+          ? { ...index, unique: true }
+          : index,
+      )
+    : [...incomingIndexes, { fields: ["issuerName", "sub"], unique: true }]
   collectionConfig.timestamps = true
   return collectionConfig
 }

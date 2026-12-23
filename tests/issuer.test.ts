@@ -35,25 +35,35 @@ test("blank issuer and sub are rejected without writes", async (t) => {
 test("multiple accounts for one issuer and sub are rejected", async (t) => {
   const f = await boot(t)
   const x = jwt(await f.oauth())
-  const y = jwt(
-    await f.oauth({
-      issuer: "https://a.test",
-      sub: "99",
-      email: "b@example.org",
-    }),
-  )
-  await f.p.db.create({
-    collection: "accts",
-    data: {
-      user: y.id,
-      issuerName: "https://a.test",
-      sub: "42",
-      access_token: "other-at",
-    },
+  await f.oauth({
+    issuer: "https://a.test",
+    sub: "99",
+    email: "b@example.org",
   })
 
-  a.ok((await f.oauth()).status >= 400)
-  a.equal((await f.p.count({ collection: "accts" })).totalDocs, 3)
+  const originalFind = f.p.db.find
+  const query = {
+    collection: "accts",
+    where: {
+      and: [
+        { issuerName: { equals: "https://a.test" } },
+        { sub: { equals: "42" } },
+      ],
+    },
+  }
+  const { docs } = await originalFind.call(f.p.db, query)
+  a.equal(docs.length, 1)
+  f.p.db.find = async (args: any) =>
+    args?.collection === "accts"
+      ? { docs: [...docs, { ...docs[0], id: "duplicate" }] }
+      : originalFind.call(f.p.db, args)
+
+  try {
+    a.ok((await f.oauth()).status >= 400)
+  } finally {
+    f.p.db.find = originalFind
+  }
+  a.equal((await f.p.count({ collection: "accts" })).totalDocs, 2)
   a.equal((await f.p.count({ collection: "members" })).totalDocs, 2)
   // The original account was not reassigned or mutated.
   const original = await f.p.db.findOne({

@@ -49,7 +49,6 @@ import {
   preflightCollectionCheck,
   preflightPluginNameCheck,
 } from "./core/preflights/collections.js"
-import { generateAPIKeysCollection } from "./collection/auto-generates/APIKeys.js"
 import { isDefaultUsersCreateAccess } from "./collection/index.js"
 
 /**
@@ -255,10 +254,6 @@ export const authPlugin =
         endpoints: [firstRegisterDenial, ...(collection.endpoints ?? [])],
       }
     })
-    if (!collections.some((collection) => collection.slug === "apiKeys")) {
-      collections.push(generateAPIKeysCollection(existingCollections))
-    }
-
     preflightPluginNameCheck(pluginOptions.name, name, collections)
 
     const usersConfig = collections.find(

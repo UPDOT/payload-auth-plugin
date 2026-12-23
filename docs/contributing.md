@@ -147,7 +147,6 @@ payload-auth-plugin/
 │   │   ├── session.ts      # getSession / getClientSession
 │   │   └── signout.ts      # Sign-out
 │   ├── collection/         # Collection helper functions
-│   │   ├── auto-generates/ # Auto-generated collections (e.g. APIKeys)
 │   │   ├── hooks.ts        # deleteLinkedAccounts hook
 │   │   └── index.ts        # withUsersCollection, withAccountCollection
 │   ├── core/               # Plugin internals
