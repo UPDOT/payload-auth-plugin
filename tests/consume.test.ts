@@ -6,11 +6,15 @@ test("legacy, expiry, concurrency, replay", async (t) => {
   await f.signup()
   const now = Math.floor(Date.now() / 1000)
   await f.set({
-    verificationCode: "123456",
     verificationKind: "PASSWORD_RESTORE",
     verificationHash: "legacy",
     verificationTokenExpire: now + 604800,
   })
+  const names = f.p.collections.members.config.flattenedFields.map(
+    (field: { name?: string }) => field.name,
+  )
+  a.ok(!names.includes("verificationCode"))
+  a.ok(names.includes("verificationKind"))
   a.equal((await f.verify("123456")).status, 400)
 
   await f.init()

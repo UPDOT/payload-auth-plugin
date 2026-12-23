@@ -122,13 +122,6 @@ export const withUsersCollection = (
       hidden: true,
     },
     {
-      name: "verificationCode",
-      label: "Verification Code",
-      type: "text",
-      hidden: true,
-      unique: true,
-    },
-    {
       name: "verificationHash",
       label: "Verification Hash",
       type: "text",

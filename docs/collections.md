@@ -78,7 +78,6 @@ These fields are appended to the `fields` array you provide:
 | `hashedPassword` | `text` | Yes | PBKDF2-hashed password (password auth only) |
 | `hashSalt` | `text` | Yes | Random salt used during hashing |
 | `hashIterations` | `number` | No | Number of hash iterations |
-| `verificationCode` | `text` | Yes | Legacy verification field kept for compatibility; not used for new recovery tokens |
 | `verificationHash` | `text` | No | HMAC hash of the current 43-character recovery token |
 | `verificationTokenExpire` | `number` | No | Unix timestamp when the verification token expires |
 | `verificationKind` | `text` | No | Purpose of the current verification token (e.g. `forgotPassword`) |

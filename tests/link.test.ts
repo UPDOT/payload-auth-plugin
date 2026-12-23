@@ -309,14 +309,12 @@ test("local ownership counts as unverified unless verification is enabled", asyn
   }
 })
 
-test("linking never writes the unique verificationCode or matches substrings", async (t) => {
+test("linking never matches substrings", async (t) => {
   const f = await boot(t, {
     plugin: { allowVerifiedLink: true, allowOAuthAutoSignUp: false },
     extra: [discord()],
   })
   await f.signup()
-  // Payload writes the merged record back, so a stored value must survive.
-  await f.set({ verificationCode: "obsolete-code" })
   const enter = (address: string) =>
     flow(t, f, "discord", {
       id: "9",
@@ -332,18 +330,8 @@ test("linking never writes the unique verificationCode or matches substrings", a
     )
   a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
 
-  const writes: Record<string, unknown>[] = []
-  const updateOne = f.p.db.updateOne
-  f.p.db.updateOne = async function (this: unknown, args) {
-    if (args.collection === "members")
-      writes.push({ ...(args.data as Record<string, unknown>) })
-    return updateOne.call(this as never, args)
-  } as typeof updateOne
   const linked = await enter(email)
   a.equal(linked.status, 302)
   a.equal(linked.headers.get("location"), "https://app.test/ok")
   a.ok(pair(linked))
-  a.ok(writes.length > 0)
-  a.ok(writes.every((write) => write.verificationCode !== null))
-  a.equal((await f.row()).verificationCode, "obsolete-code")
 })

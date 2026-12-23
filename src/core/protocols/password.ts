@@ -460,8 +460,6 @@ export const ForgotPasswordInit = async (
           verificationHash: hash,
           verificationKind: RECOVERY_KIND,
           verificationTokenExpire: expiry,
-          // Leave the obsolete verificationCode alone: it is unique, and a
-          // MongoDB sparse index still rejects a second explicit null.
         },
       )
 
@@ -574,8 +572,6 @@ export const ForgotPasswordVerify = async (
         verificationKind: null,
         verificationTokenExpire: null,
         ...(policy ? { loginAttempts: 0, lockUntil: null } : {}),
-        // Leave verificationCode alone: it is unique, and a MongoDB sparse
-        // index still rejects a second explicit null.
       },
     )
     if (!replaced) return false

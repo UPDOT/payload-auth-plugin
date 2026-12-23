@@ -50,9 +50,13 @@ test("concurrent requests send one email", async (t) => {
   a.equal(f.mail.length, 1)
 })
 
-test("recovery never writes the unique verificationCode field", async (t) => {
+test("recovery never writes the removed verificationCode field", async (t) => {
   const f = await boot(t)
   await f.signup()
+  const names = f.p.collections.members.config.flattenedFields.map(
+    (field: { name?: string }) => field.name,
+  )
+  a.ok(!names.includes("verificationCode"))
   const writes: Record<string, unknown>[] = []
   const updateOne = f.p.db.updateOne
   f.p.db.updateOne = async function (this: unknown, args) {

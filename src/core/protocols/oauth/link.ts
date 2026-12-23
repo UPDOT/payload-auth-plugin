@@ -131,8 +131,6 @@ export async function linkVerifiedLocalAccount({
     changeData.hashedPassword = null
     changeData.hashSalt = null
     changeData.hashIterations = null
-    // verificationCode is obsolete and unique: a MongoDB sparse index rejects a
-    // second explicit null, so leave it alone.
     changeData.verificationHash = null
     changeData.verificationKind = null
     changeData.verificationTokenExpire = null

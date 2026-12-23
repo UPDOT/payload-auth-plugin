@@ -56,7 +56,7 @@ Source: [`src/collection/index.ts`](../src/collection/index.ts)
 
 ### 2.1. Users Collection
 
-Use `withUsersCollection` to wrap your base collection config. The wrapper injects authentication-related fields (`hashedPassword`, `hashSalt`, `verificationCode`, etc.) and applies sensible default access rules.
+Use `withUsersCollection` to wrap your base collection config. The wrapper injects authentication-related fields (`hashedPassword`, `hashSalt`, `verificationHash`, etc.) and applies sensible default access rules.
 
 > **Payload `auth`:** Turn on `auth` (`true` or an options object) for the collection used by the admin panel, or to set `tokenExpiration`, `cookies` and `useSessions`. Without it, sessions last 2 hours. Do not add your own fields named `salt` or `hash`; Payload reserves them. See [Session Management](./session-management.md).
 
@@ -99,7 +99,6 @@ export const Users: CollectionConfig = withUsersCollection({
 | `hashedPassword` | `text` | Hashed password (password auth) |
 | `hashSalt` | `text` | Salt used during hashing |
 | `hashIterations` | `number` | Iteration count for hashing |
-| `verificationCode` | `text` | Legacy verification field; keep for compatibility, not used for new recovery tokens |
 | `verificationHash` | `text` | HMAC hash of the current recovery token |
 | `verificationTokenExpire` | `number` | Expiry timestamp for the recovery token |
 | `verificationKind` | `text` | Kind of verification (`PASSWORD_RESTORE_V2`) |
