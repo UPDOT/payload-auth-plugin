@@ -34,7 +34,11 @@ export function SessionHandlers(
         internals,
       )
     case "signout":
-      return SessionSignout(cookieName, request)
+      return SessionSignout(
+        cookieName,
+        request,
+        internals.usersCollectionSlug,
+      )
     default:
       throw new InvalidAPIRequest()
   }

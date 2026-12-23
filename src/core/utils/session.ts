@@ -92,6 +92,49 @@ export const addSession = async (
 }
 
 /**
+ * Removes one verified session id from the user's freshest row. Other sessions,
+ * including ones created after the caller checked the token, are left alone.
+ */
+export const revokeSession = async (
+  req: PayloadRequest,
+  slug: string,
+  id: string | number,
+  sid: string,
+): Promise<boolean> => {
+  const user = await req.payload.db.findOne<Record<string, any> & { id: any }>({
+    collection: slug,
+    where: { id: { equals: id } },
+    req,
+  })
+  if (!user) return false
+  const sessions = Array.isArray(user.sessions)
+    ? (user.sessions as UserSession[])
+    : []
+  const remaining = sessions.filter((session) => session?.id !== sid)
+  if (remaining.length === sessions.length) return false
+  await saveSessions(req, slug, user, remaining)
+  return true
+}
+
+/** Clears every session on the user's freshest row, if sessions are stored. */
+export const clearSessions = async (
+  req: PayloadRequest,
+  slug: string,
+  id: string | number,
+): Promise<boolean> => {
+  const { auth } = req.payload.collections[slug].config
+  if (!auth || !auth.useSessions) return false
+  const user = await req.payload.db.findOne<Record<string, any> & { id: any }>({
+    collection: slug,
+    where: { id: { equals: id } },
+    req,
+  })
+  if (!user) return false
+  await saveSessions(req, slug, user, [])
+  return true
+}
+
+/**
  * Extends a session on refresh, as Payload does. Returns false when the session
  * was revoked or expired in the meantime, so a refresh cannot bring it back.
  */

@@ -6,10 +6,11 @@ import {
 } from "payload"
 import { UnauthorizedAPIRequest } from "../errors/apiErrors.js"
 import {
+  createAuthCookie,
   createSessionCookies,
   getTokenExpiration,
 } from "../utils/cookies.js"
-import { extendSession, liveSession } from "../utils/session.js"
+import { extendSession, liveSession, revokeSession } from "../utils/session.js"
 import { ErrorKind, SuccessKind } from "../../types.js"
 
 const invalidSessionResponse = () =>
@@ -155,14 +156,32 @@ export const SessionUser = async (
 export const SessionSignout = async (
   cookieName: string,
   request: PayloadRequest,
+  usersCollectionSlug: string,
 ) => {
+  const { payload } = request
   const searchParams = request.query
-  const expired = "Thu, 01 Jan 1970 00:00:00 GMT"
+  const live = await liveSession(request, usersCollectionSlug, cookieName)
+  if (live?.session) {
+    await revokeSession(
+      request,
+      usersCollectionSlug,
+      live.user.id,
+      live.session.id,
+    )
+  }
 
-  const cookies: string[] = []
-  cookies.push(
-    `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Expires=${expired}`,
+  const collectionConfig = payload.config.collections.find(
+    (collection) => collection.slug === usersCollectionSlug,
   )
+  const cookies: string[] = [
+    createAuthCookie({
+      name: cookieName,
+      value: "",
+      exp: 0,
+      collectionAuthConfig: collectionConfig?.auth || false,
+      serverURL: payload.config.serverURL,
+    }),
+  ]
 
   let res = new Response(
     JSON.stringify({

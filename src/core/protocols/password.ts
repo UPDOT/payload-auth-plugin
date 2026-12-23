@@ -24,7 +24,6 @@ import {
   createSessionCookies,
   getTokenExpiration,
   invalidateOAuthCookies,
-  verifySessionCookie,
 } from "../utils/cookies.js"
 import { hashPassword, verifyPassword } from "../utils/password.js"
 import {
@@ -36,7 +35,12 @@ import {
   isCanonicalRecoveryCode,
   replace,
 } from "../utils/recovery.js"
-import { addSession } from "../utils/session.js"
+import {
+  addSession,
+  clearSessions,
+  liveSession,
+} from "../utils/session.js"
+import { runInTransaction } from "../utils/transaction.js"
 import { validateSignupUserInfo } from "../utils/signup.js"
 
 const redirectWithSession = async (
@@ -466,28 +470,33 @@ export const ForgotPasswordVerify = async (
     iterations,
   } = await hashPassword(body.password)
 
-  const updated = await replace(
-    request,
-    internal.usersCollectionSlug,
-    {
-      and: [
-        { id: { equals: user.id } },
-        { verificationHash: { equals: hash } },
-        { verificationKind: { equals: RECOVERY_KIND } },
-        { verificationTokenExpire: { greater_than: now } },
-      ],
-    },
-    {
-      hashedPassword,
-      hashSalt,
-      hashIterations: iterations,
-      verificationHash: null,
-      verificationKind: null,
-      verificationTokenExpire: null,
-      // Leave verificationCode alone: it is unique, and a MongoDB sparse
-      // index still rejects a second explicit null.
-    },
-  )
+  const updated = await runInTransaction(request, async () => {
+    const replaced = await replace(
+      request,
+      internal.usersCollectionSlug,
+      {
+        and: [
+          { id: { equals: user.id } },
+          { verificationHash: { equals: hash } },
+          { verificationKind: { equals: RECOVERY_KIND } },
+          { verificationTokenExpire: { greater_than: now } },
+        ],
+      },
+      {
+        hashedPassword,
+        hashSalt,
+        hashIterations: iterations,
+        verificationHash: null,
+        verificationKind: null,
+        verificationTokenExpire: null,
+        // Leave verificationCode alone: it is unique, and a MongoDB sparse
+        // index still rejects a second explicit null.
+      },
+    )
+    if (!replaced) return false
+    await clearSessions(request, internal.usersCollectionSlug, user.id)
+    return true
+  })
 
   if (!updated) {
     return new MissingOrInvalidVerification()
@@ -507,37 +516,23 @@ export const ForgotPasswordVerify = async (
 
 export const ResetPassword = async (
   cookieName: string,
-  secret: string,
+  _secret: string,
   internal: {
     usersCollectionSlug: string
   },
   request: PayloadRequest,
 ) => {
   const { payload } = request
-  const cookies = parseCookies(request.headers)
-  const token = cookies.get(cookieName)
+  const token = parseCookies(request.headers).get(cookieName)
   if (!token) {
     return new UnauthorizedAPIRequest()
   }
-
-  const collectionConfig = payload.config.collections.find(
-    (collection) => collection.slug === internal.usersCollectionSlug,
+  const live = await liveSession(
+    request,
+    internal.usersCollectionSlug,
+    cookieName,
   )
-  const tokenExpiration = getTokenExpiration(
-    collectionConfig?.auth ? collectionConfig.auth.tokenExpiration : undefined,
-  )
-  let jwtResponse
-  try {
-    jwtResponse = await verifySessionCookie(
-      token,
-      secret,
-      internal.usersCollectionSlug,
-      tokenExpiration,
-    )
-  } catch {
-    return new AuthAPIError("Invalid user session", ErrorKind.NotAuthenticated)
-  }
-  if (!jwtResponse.payload) {
+  if (!live) {
     return new AuthAPIError("Invalid user session", ErrorKind.NotAuthenticated)
   }
 
@@ -571,6 +566,10 @@ export const ResetPassword = async (
   }
 
   const user = docs[0]
+  // A session may only change the password of its own user.
+  if (user.id !== live.user.id) {
+    return new InvalidCredentials()
+  }
   const isVerified = await verifyPluginPassword(user, body.currentPassword)
   if (!isVerified) {
     return new InvalidCredentials()
@@ -582,14 +581,31 @@ export const ResetPassword = async (
     iterations,
   } = await hashPassword(body.newPassword)
 
-  await payload.update({
-    collection: internal.usersCollectionSlug,
-    id: user.id,
-    data: {
-      hashedPassword,
-      hashSalt,
-      hashIterations: iterations,
-    },
+  const credentialUpdate: Record<string, unknown> = {
+    hashedPassword,
+    hashSalt,
+    hashIterations: iterations,
+    verificationHash: null,
+    verificationKind: null,
+    verificationTokenExpire: null,
+  }
+  const userFields =
+    payload.collections[internal.usersCollectionSlug]?.config.flattenedFields ??
+    []
+  for (const name of ["resetPasswordToken", "resetPasswordExpiration"]) {
+    if (userFields.some((field) => "name" in field && field.name === name)) {
+      credentialUpdate[name] = null
+    }
+  }
+
+  await runInTransaction(request, async () => {
+    await payload.update({
+      collection: internal.usersCollectionSlug,
+      id: user.id,
+      data: credentialUpdate,
+      req: request,
+    })
+    await clearSessions(request, internal.usersCollectionSlug, user.id)
   })
 
   // if (body.signoutOnUpdate) {
