@@ -35,6 +35,8 @@ Two session modes are supported, controlled by the users collection's `auth.useS
 - **`useSessions: true` (stored sessions)** — each sign-in adds a session record to the user. Session routes reload the user and require the token's `sid` to match a live stored session. Refresh extends that stored session; sign-out revokes only that session; password change and recovery revoke all stored sessions.
 - **`useSessions: false` (stateless tokens)** — the cookie is a signed token with no stored session. Sign-out and password change only clear/update the cookie; already issued tokens stay valid until they expire. Refresh re-signs the current user values with no stored session.
 
+Password sign-in follows the users collection's `auth.maxLoginAttempts` and `auth.lockTime` settings (Payload's defaults are 5 tries and 10 minutes when `auth` is on), and a locked account receives the same reply as a wrong password. Completing password recovery unlocks the account, though recovery does not verify the email address. When `auth.verify` is on, unverified users cannot sign in with a password and `allowAutoSignin` does not sign them in, so a working email adapter is required for the verification email. OAuth sign-in is unchanged by these settings.
+
 Both modes are tested. Session tokens are:
 
 - **Signed** — signed with Payload's secret (`PAYLOAD_SECRET`)

@@ -27,6 +27,11 @@ import {
 } from "../utils/cookies.js"
 import { hashPassword, verifyPassword } from "../utils/password.js"
 import {
+  clearAttempts,
+  lockPolicy,
+  reserveAttempt,
+} from "../utils/loginAttempts.js"
+import {
   RECOVERY_COOLDOWN_SECONDS,
   RECOVERY_KIND,
   RECOVERY_TTL_SECONDS,
@@ -100,6 +105,46 @@ const verifyPluginPassword = async (
   }
 }
 
+const DUMMY_PASSWORD = "dummy-password"
+const DUMMY_HASH = jose.base64url.encode(new Uint8Array(32))
+const DUMMY_SALT = jose.base64url.encode(new Uint8Array(16))
+
+// Keeps denied sign-in paths as slow as a real comparison without revealing
+// whether the account exists or is locked.
+const runDummyPasswordCheck = async () => {
+  await verifyPassword(
+    DUMMY_PASSWORD,
+    DUMMY_HASH,
+    DUMMY_SALT,
+    600000,
+  ).catch(() => false)
+}
+
+const findCollectionConfig = (
+  request: PayloadRequest,
+  slug: string,
+): SanitizedCollectionConfig | undefined =>
+  request.payload.config.collections.find(
+    (collection) => collection.slug === slug,
+  )
+
+// Payload treats only an explicit `false` as unverified at login.
+const awaitsVerification = async (
+  request: PayloadRequest,
+  collectionConfig: SanitizedCollectionConfig,
+  id: string | number,
+) => {
+  if (!collectionConfig.auth || !collectionConfig.auth.verify) return false
+  const user = await request.payload.db.findOne<
+    Record<string, any> & { id: string | number }
+  >({
+    collection: collectionConfig.slug,
+    where: { id: { equals: id } },
+    req: request,
+  })
+  return user?._verified === false
+}
+
 export const PasswordSignin = async (
   pluginType: string,
   request: PayloadRequest,
@@ -132,21 +177,54 @@ export const PasswordSignin = async (
     showHiddenFields: true,
   })
 
+  const collectionConfig = findCollectionConfig(
+    request,
+    internal.usersCollectionSlug,
+  )
+  if (!collectionConfig) {
+    return new MissingCollection()
+  }
+
   if (docs.length !== 1) {
+    await runDummyPasswordCheck()
     return new InvalidCredentials()
   }
   const userRecord = docs[0]
+  const hash = userRecord.hashedPassword
+  const salt = userRecord.hashSalt ?? userRecord.salt
+  if (typeof hash !== "string" || typeof salt !== "string") {
+    await runDummyPasswordCheck()
+    return new InvalidCredentials()
+  }
+
+  const policy = lockPolicy(collectionConfig)
+  if (
+    policy &&
+    !(await reserveAttempt(
+      request,
+      internal.usersCollectionSlug,
+      userRecord.id,
+      policy,
+    ))
+  ) {
+    await runDummyPasswordCheck()
+    return new InvalidCredentials()
+  }
 
   const isVerified = await verifyPluginPassword(userRecord, body.password)
   if (!isVerified) {
     return new InvalidCredentials()
   }
 
-  const collectionConfig = payload.config.collections.find(
-    (collection) => collection.slug === internal.usersCollectionSlug,
-  )
-  if (!collectionConfig) {
-    return new MissingCollection()
+  if (policy) {
+    await clearAttempts(request, internal.usersCollectionSlug, userRecord.id)
+  }
+
+  if (await awaitsVerification(request, collectionConfig, userRecord.id)) {
+    return new AuthAPIError(
+      "Please verify your email before signing in.",
+      ErrorKind.NotAuthorized,
+    )
   }
 
   const tokenExpiration = getTokenExpiration(
@@ -269,7 +347,10 @@ export const PasswordSignup = async (
     data: createData,
   })
 
-  if (body.allowAutoSignin) {
+  if (
+    body.allowAutoSignin &&
+    !(await awaitsVerification(request, collectionConfig, userRecord.id))
+  ) {
     const tokenExpiration = getTokenExpiration(
       collectionConfig.auth ? collectionConfig.auth.tokenExpiration : undefined,
     )
@@ -464,6 +545,11 @@ export const ForgotPasswordVerify = async (
   }
 
   const user = docs[0]
+  const collectionConfig = findCollectionConfig(
+    request,
+    internal.usersCollectionSlug,
+  )
+  const policy = collectionConfig ? lockPolicy(collectionConfig) : null
   const {
     hash: hashedPassword,
     salt: hashSalt,
@@ -489,6 +575,7 @@ export const ForgotPasswordVerify = async (
         verificationHash: null,
         verificationKind: null,
         verificationTokenExpire: null,
+        ...(policy ? { loginAttempts: 0, lockUntil: null } : {}),
         // Leave verificationCode alone: it is unique, and a MongoDB sparse
         // index still rejects a second explicit null.
       },
@@ -588,6 +675,14 @@ export const ResetPassword = async (
     verificationHash: null,
     verificationKind: null,
     verificationTokenExpire: null,
+  }
+  const collectionConfig = findCollectionConfig(
+    request,
+    internal.usersCollectionSlug,
+  )
+  if (collectionConfig && lockPolicy(collectionConfig)) {
+    credentialUpdate.loginAttempts = 0
+    credentialUpdate.lockUntil = null
   }
   const userFields =
     payload.collections[internal.usersCollectionSlug]?.config.flattenedFields ??

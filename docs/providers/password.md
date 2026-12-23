@@ -251,6 +251,8 @@ export default function SignInPage() {
 
 Unknown email no longer returns `404`: it returns `400` with the same response body as a wrong password, so sign-in does not reveal whether an email exists.
 
+Password sign-in also follows the users collection's `auth.maxLoginAttempts` and `auth.lockTime` settings (Payload's defaults are 5 tries and 10 minutes when `auth` is on). A locked account receives the same reply as a wrong password. Completing password recovery unlocks the account. When `auth.verify` is on, unverified users cannot sign in with a password and `allowAutoSignin` does not sign them in, so a working email adapter is required for the verification email. Recovery does not verify the email address. OAuth sign-in is unchanged by these settings.
+
 ---
 
 ### Forgot Password
@@ -260,7 +262,7 @@ Unknown email no longer returns `404`: it returns `400` with the same response b
 This is a two-step flow:
 
 1. **Step 1** — user submits their email; the plugin generates a random 43-character recovery token and emails a recovery link. The response is always `201` for unknown and known addresses, and at most one email is sent per user per minute.
-2. **Step 2** — user submits the token and their new password within 15 minutes; the plugin validates the token, updates the password and clears recovery state and all stored sessions. The token is single use; single-use is atomic on database adapters that honour `options.atomic`.
+2. **Step 2** — user submits the token and their new password within 15 minutes; the plugin validates the token, updates the password and clears recovery state and all stored sessions. Completing recovery also unlocks the account if password sign-in had locked it, and recovery does not verify the email address. The token is single use; single-use is atomic on database adapters that honour `options.atomic`.
 
 The 43-character token is impractical to type. Email a fragment link (for example `/auth/recover-password#code=<token>`), read and strip the fragment on page load, and submit `{ code, password }`. Older six-digit recovery rows are rejected; ask users to request a fresh recovery link.
 

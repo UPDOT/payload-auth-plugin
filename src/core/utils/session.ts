@@ -16,7 +16,7 @@ export const removeExpiredSessions = (sessions: UserSession[]) => {
   })
 }
 
-const CREDENTIAL_FIELDS = [
+const PROTECTED_FIELDS = [
   "hashedPassword",
   "hashSalt",
   "hashIterations",
@@ -24,6 +24,10 @@ const CREDENTIAL_FIELDS = [
   "verificationHash",
   "verificationTokenExpire",
   "verificationKind",
+  "_verified",
+  "_verificationToken",
+  "loginAttempts",
+  "lockUntil",
   "hash",
   "salt",
   "resetPasswordToken",
@@ -35,8 +39,9 @@ const CREDENTIAL_FIELDS = [
  *
  * Older Payload SQL adapters save array fields through an insert that falls
  * back to an update, so every required column has to be present. Write the raw
- * record back, as Payload's own login does, but leave out credential and
- * recovery fields so a sign-in cannot undo a concurrent password change.
+ * record back, as Payload's own login does, but leave out credential, recovery,
+ * verification and lockout fields so a session write cannot undo a concurrent
+ * password change, verification or attempt count.
  */
 export const saveSessions = async (
   req: PayloadRequest,
@@ -47,7 +52,7 @@ export const saveSessions = async (
   const { payload } = req
   const fields = payload.collections[slug].config.flattenedFields
   const data: Record<string, unknown> = { ...user, sessions }
-  for (const name of CREDENTIAL_FIELDS) {
+  for (const name of PROTECTED_FIELDS) {
     const field = fields.find((f) => "name" in f && f.name === name)
     if (!(field && "required" in field && field.required)) {
       delete data[name]
