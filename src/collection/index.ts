@@ -78,6 +78,14 @@ const mergeAccess = (
  * @param incomingCollection
  * @returns {CollectionConfig}
  */
+// Rows, collapsibles and unnamed groups or tabs do not nest their fields' data.
+const hasTopLevelName = (fields: any[]): boolean =>
+  fields.some((field) =>
+    field.name
+      ? field.name === "name"
+      : hasTopLevelName([...(field.fields ?? []), ...(field.tabs ?? [])]),
+  )
+
 export const withUsersCollection = (
   incomingCollection: Omit<CollectionConfig, "fields"> & {
     fields?: Field[] | undefined
@@ -216,9 +224,10 @@ export const withUsersCollection = (
     },
     incomingCollection.access,
   )
+  const hasNameField = hasTopLevelName(incomingCollection.fields ?? [])
   collectionConfig.admin = {
-    defaultColumns: ["name", "email"],
-    useAsTitle: "name",
+    defaultColumns: hasNameField ? ["name", "email"] : ["email"],
+    useAsTitle: hasNameField ? "name" : "email",
     ...incomingCollection.admin,
   }
   collectionConfig.timestamps = true

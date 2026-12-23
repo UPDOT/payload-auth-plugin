@@ -39,31 +39,6 @@ const spyWarn = (t: any) => {
   return calls
 }
 
-test("mixed-case collision warns once with migration steps", (t) => {
-  const warnings = spyWarn(t)
-  const config = apply("_Users", "_Users")
-  a.equal(warnings.length, 1)
-  a.match(
-    warnings[0],
-    /Plugin "_Users" formats to "_users" and collides with collection "_Users"/,
-  )
-  a.match(warnings[0], /404/)
-  a.match(warnings[0], /Rename the plugin/)
-  a.match(warnings[0], /\/api\/_users-auth\/oauth\/callback\/\{provider\}/)
-  a.match(warnings[0], /AuthClient\("_users-auth"\)/)
-  a.ok(config.collections.some((collection: any) => collection.slug === "_Users"))
-})
-
-test("exact collision warns once", (t) => {
-  const warnings = spyWarn(t)
-  apply("_users", "_users")
-  a.equal(warnings.length, 1)
-  a.match(
-    warnings[0],
-    /Plugin "_users" formats to "_users" and collides with collection "_users"/,
-  )
-})
-
 test("case-different slug does not warn", (t) => {
   const warnings = spyWarn(t)
   apply("_users", "_Users")
@@ -76,27 +51,18 @@ test("distinct name does not warn", (t) => {
   a.deepEqual(warnings, [])
 })
 
-test("disableLocalStrategy warns only where sign-in cannot work", (t) => {
+test("working setups without auth start without warnings", (t) => {
   const warnings = spyWarn(t)
   const fields = { disableLocalStrategy: { enableFields: true } }
   const stateless = { disableLocalStrategy: true, useSessions: false }
 
-  apply("app", "members", { disableLocalStrategy: true })
-  a.equal(warnings.length, 1)
-  a.match(warnings[0], /"members" sets auth\.disableLocalStrategy/)
-  a.match(warnings[0], /useSessions to false/)
-  apply("app", "members", fields)
+  apply("app", "members")
+  apply("app", "members", false)
   apply("app", "members", stateless)
-  a.equal(warnings.length, 1)
-
-  for (const auth of [{ disableLocalStrategy: true }, fields, stateless]) {
-    apply("app", "staff", auth, true)
-  }
-  a.equal(warnings.length, 4)
-  for (const text of warnings.slice(1)) {
-    a.match(text, /"staff" sets auth\.disableLocalStrategy/)
-    a.match(text, /admin sessions/)
-  }
+  apply("app", "members", fields)
+  apply("app", "members", { ...fields, useSessions: true })
+  apply("app", "members", true, true)
+  a.deepEqual(warnings, [])
 })
 
 test("auth without disableLocalStrategy is silent", (t) => {

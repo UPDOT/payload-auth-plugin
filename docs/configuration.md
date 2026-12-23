@@ -55,7 +55,7 @@ You can register `authPlugin` **multiple times** with different `name` values to
 | **Default** | `true` |
 | **Required** | No |
 
-Enables or disables the plugin. When `false`, the plugin is a no-op and Payload's config is returned unchanged. Useful for feature-flagging auth in specific environments.
+Enables or disables the plugin. When `false`, the plugin is a no-op and Payload's config is returned unchanged, and no startup validation runs. Useful for feature-flagging auth in specific environments.
 
 ```ts
 authPlugin({
@@ -92,7 +92,7 @@ authPlugin({
 
 > **Important:** The first argument you pass to `new AuthClient(name)` must match this plugin's formatted endpoint name (see below). `AuthClient` sends it as supplied, without slug formatting.
 
-The `name` must be unique and must not match a collection slug, either as you typed it or in its formatted form. Payload would send the auth routes to that collection and they would return `404`. The plugin warns about this at startup.
+The `name` must be unique and must not match a collection slug, either as you typed it or in its formatted form. Payload would send the auth routes to that collection and they would return `404`. The plugin throws an error at startup, naming the plugin and collection, instead of starting with broken routes.
 
 To fix a collision, rename the plugin (for example to `<name>-auth`), update each provider callback URL to `/api/<new-name>/oauth/callback/{provider}`, and use `new AuthClient("<new-name>")`. Update any other configuration that references the old name.
 
@@ -144,7 +144,7 @@ The plugin uses this slug to:
 - Read user data when building the session payload
 - Scope password-auth operations to the correct collection
 
-> **Avoid `auth.disableLocalStrategy`:** With `useAdmin: true`, current Payload versions reject the login cookie for such collections, so users return to the login page after signing in. For other plugin instances it works only with `auth.useSessions: false` or `disableLocalStrategy: { enableFields: true }`. The plugin warns at startup about the setups that cannot work.
+> **Avoid `auth.disableLocalStrategy`:** With `useAdmin: true`, current Payload versions reject the login cookie for such collections, so users return to the login page after signing in. The plugin refuses to start in that case, and also when the users collection has no `auth` enabled. For other plugin instances, `disableLocalStrategy` works only with `auth.useSessions: false` or `disableLocalStrategy: { enableFields: true }`; the plugin refuses to start when the sessions field is removed and `useSessions` is not `false`. Frontend instances without Payload `auth`, or with `auth: false`, start normally without warnings.
 
 > **Users created before their first OAuth sign-in** are refused unless you set [`allowVerifiedLink: true`](#allowverifiedlink). The provider must confirm the email, and the database must support transactions. For SQLite, pass `transactionOptions: {}` to `sqliteAdapter`.
 
@@ -462,8 +462,12 @@ The plugin performs several checks at startup and throws descriptive errors if t
 | `MissingEmailAdapter` | `PasswordProvider` is enabled but no email adapter is configured in Payload | [`src/core/errors/consoleErrors.ts`](../src/core/errors/consoleErrors.ts) |
 | `MissingCollectionSlug` | The slug for users or accounts collection is empty | [`src/core/errors/consoleErrors.ts`](../src/core/errors/consoleErrors.ts) |
 | Collection not found | `usersCollectionSlug` or `accountsCollectionSlug` does not match any registered collection | [`src/core/preflights/collections.ts`](../src/core/preflights/collections.ts) |
+| Users collection without auth | `useAdmin: true` and the users collection has no `auth` (or has `auth: false`); the error names the collection and says to enable auth | [`src/core/preflights/collections.ts`](../src/core/preflights/collections.ts) |
+| `disableLocalStrategy` with admin | `useAdmin: true` and the users collection has a truthy `auth.disableLocalStrategy`; the error names the collection and says to remove it | [`src/core/preflights/collections.ts`](../src/core/preflights/collections.ts) |
+| `disableLocalStrategy` without sessions | A frontend instance where `disableLocalStrategy` removes the sessions field and `auth.useSessions` is not `false`; the error names the collection and says to remove `disableLocalStrategy` or set `useSessions` to `false` | [`src/core/preflights/collections.ts`](../src/core/preflights/collections.ts) |
+| Plugin name collision | The plugin `name`, as typed or formatted, equals a collection slug; the error names both and suggests a `-auth` name plus the callback URL and `AuthClient` changes | [`src/core/preflights/collections.ts`](../src/core/preflights/collections.ts) |
 
-These errors are thrown at **build time** (when Payload initialises), not at request time, so misconfiguration is caught immediately on startup.
+These errors are thrown at **build time** (when Payload initialises), not at request time, so misconfiguration is caught immediately on startup. A disabled plugin (`enabled: false`) never runs these checks and never throws.
 
 ---
 

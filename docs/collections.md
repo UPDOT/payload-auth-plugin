@@ -67,6 +67,8 @@ function withUsersCollection(
 
 > **Payload `auth`:** Turn on `auth` (`true` or an options object) for the collection used by the admin panel, or to set `tokenExpiration`, `cookies` and `useSessions`. Without it, sessions last 2 hours. Do not add your own fields named `salt` or `hash`; Payload reserves them. See [Session Management](./session-management.md).
 
+**Admin list defaults:** When your fields include a top-level field named `name`, `admin.useAsTitle` defaults to `'name'` and `admin.defaultColumns` to `['name', 'email']`. Without a `name` field they default to `'email'` and `['email']`. Any `admin` keys you provide overwrite these defaults.
+
 ### Injected Fields
 
 These fields are appended to the `fields` array you provide:
@@ -407,7 +409,7 @@ export const Users: CollectionConfig = withUsersCollection({
   },
   admin: {
     useAsTitle: 'email',       // override: display email in the admin list title
-    // defaultColumns → remains as plugin default (['name', 'email'])
+    // defaultColumns → remains as plugin default (['email'] without a name field)
   },
 })
 ```
