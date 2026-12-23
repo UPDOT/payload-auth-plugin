@@ -1,6 +1,6 @@
 # Installation
 
-> Install `payload-auth-plugin` into your existing Payload CMS (>= 3.0) project.
+> Install `payload-auth-plugin` into your existing Payload CMS (>= 3.90) project.
 
 ---
 
@@ -17,7 +17,7 @@
 
 | Dependency | Version |
 |------------|---------|
-| [Payload CMS](https://payloadcms.com) | `>= 3.0.0` |
+| [Payload CMS](https://payloadcms.com) | `>= 3.90.0` |
 | Node.js | `>= 18` |
 
 The plugin is framework-agnostic and works with any Payload setup (Next.js App Router, standalone, etc.).

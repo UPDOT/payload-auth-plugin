@@ -2,7 +2,7 @@
 
 > Authentication plugin for [Payload CMS](https://payloadcms.com) — OAuth 2.0, OIDC, and Password support out of the box.
 
-**Version:** 0.7.14 · **License:** MIT · **Payload:** >= 3.0.0
+**License:** MIT · **Payload:** >= 3.90.0
 
 [![npm](https://img.shields.io/npm/v/payload-auth-plugin)](https://www.npmjs.com/package/payload-auth-plugin)
 [![license](https://img.shields.io/npm/l/payload-auth-plugin)](../LICENSE)

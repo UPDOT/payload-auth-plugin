@@ -41,8 +41,8 @@ jobs:
       - name: Verify behaviour of the built package
         run: node tests/built.mjs
 
-  payload-3-48:
-    # Disposable compatibility leg: 0.7.14 still declares a ^3.0.0 peer range.
+  payload-3-90:
+    # Minimum supported Payload version, matching the peer range.
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -61,14 +61,17 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Install Payload 3.48.0
-        run: bun add --no-save payload@3.48.0 @payloadcms/db-sqlite@3.48.0
+      - name: Install Payload 3.90.0
+        run: bun add --no-save payload@3.90.0 @payloadcms/db-sqlite@3.90.0
+
+      - name: Test
+        run: bun run test
 
       - name: Build
         run: bun run build
 
-      # These files cover behaviour that only exists from Payload 3.90 onwards.
-      - name: Test on Payload 3.48.0
-        run: >-
-          node --import tsx --test
-          $(ls tests/*.test.ts | grep -vE '/(header|send|consume)\.test\.ts$')
+      - name: Verify exports and declaration paths
+        run: node tests/exports.mjs
+
+      - name: Verify behaviour of the built package
+        run: node tests/built.mjs

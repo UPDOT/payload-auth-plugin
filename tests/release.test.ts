@@ -55,3 +55,24 @@ test("changesets leaves commits to the release workflow", () => {
   a.equal(config.commit, false)
   a.equal(config.baseBranch, "main")
 })
+
+test("supported peer and CI agree", () => {
+  const ci = readFileSync(".github/workflows/ci.yml", "utf8")
+  a.equal(pkg.peerDependencies.payload, "^3.90.0")
+  a.ok(
+    ci.includes(
+      "bun add --no-save payload@3.90.0 @payloadcms/db-sqlite@3.90.0",
+    ),
+    "the compatibility leg must install both floor packages at 3.90.0",
+  )
+  a.doesNotMatch(ci, /grep\s+-v|--test-name-pattern|--skip/)
+  for (const command of [
+    "bun run test",
+    "bun run build",
+    "node tests/exports.mjs",
+    "node tests/built.mjs",
+  ]) {
+    const escaped = command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    a.equal((ci.match(new RegExp(escaped, "g")) ?? []).length, 2, command)
+  }
+})

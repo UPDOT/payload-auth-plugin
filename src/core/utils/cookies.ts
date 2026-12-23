@@ -1,6 +1,5 @@
 import * as jwt from "jose"
-import { generateCookie } from "payload"
-import * as payloadExports from "payload"
+import { generateCookie, JWT_AUTH_VERSION } from "payload"
 import type { SanitizedCollectionConfig } from "payload"
 
 const DEFAULT_TOKEN_EXPIRATION = 7200
@@ -20,14 +19,6 @@ const isSecureServerURL = (serverURL?: string): boolean => {
     return false
   }
 }
-
-// Payload >= 3.90 requires this in the signed protected header and rejects any
-// token without it. It only exports the constant from that version onwards, so
-// read it off the namespace and fall back to the literal rather than naming it
-// in the import — a named import would break the ^3.0.0 peer range. Earlier
-// versions simply ignore the extra header field.
-const JWT_AUTH_VERSION: number =
-  (payloadExports as { JWT_AUTH_VERSION?: number }).JWT_AUTH_VERSION ?? 1
 
 export function createAuthCookie({
   name,

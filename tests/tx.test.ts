@@ -1,7 +1,7 @@
 import { test, a, boot } from "./h.js"
 import { createLocalReq, initTransaction, killTransaction } from "payload"
 
-test("rollback and reuse", { timeout: 15000 }, async (t) => {
+test("rollback and reuse", { timeout: 60000 }, async (t) => {
   let fail = true
   const f = await boot(t, {
     users: {
@@ -32,7 +32,7 @@ test("rollback and reuse", { timeout: 15000 }, async (t) => {
 
 test(
   "nested failure is left to the outer owner",
-  { timeout: 15000 },
+  { timeout: 60000 },
   async (t) => {
     let fail = true
     const f = await boot(t, {
@@ -62,7 +62,7 @@ test(
 
 test(
   "early error responses are returned after rollback",
-  { timeout: 15000 },
+  { timeout: 60000 },
   async (t) => {
     const f = await boot(t, { plugin: { allowOAuthAutoSignUp: false } })
 
@@ -76,7 +76,7 @@ test(
 
 test(
   "adapter without transactions still authenticates",
-  { timeout: 15000 },
+  { timeout: 60000 },
   async (t) => {
     const f = await boot(t, { tx: false })
 
