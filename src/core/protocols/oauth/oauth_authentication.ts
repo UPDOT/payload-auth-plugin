@@ -28,6 +28,19 @@ const isBlankIdentifier = (value: unknown): boolean =>
   (typeof value !== "string" && typeof value !== "number") ||
   String(value).trim() === ""
 
+const normalizeSubject = (value: unknown): string | null => {
+  if (typeof value === "string") {
+    return value.trim() === "" ? null : value
+  }
+  if (typeof value === "number" && Number.isSafeInteger(value)) {
+    return String(value)
+  }
+  return null
+}
+
+const normalizeAccountEmail = (value: unknown): string =>
+  typeof value === "string" ? value.toLowerCase() : ""
+
 const getOwnerId = (user: unknown): string | number | null => {
   if (typeof user === "string") {
     return user.trim() === "" ? null : user
@@ -108,12 +121,12 @@ export async function OAuthAuthentication(
   successRedirectPath: string,
   errorRedirectPath: string,
   account: {
-    email: string
-    sub: string
-    name: string
+    email?: string | null | undefined
+    sub: string | number
+    name?: string | null | undefined
     scope: string
     issuer: string
-    picture?: string | undefined
+    picture?: string | null | undefined
     access_token: string
     refresh_token?: string
     expires_in?: number
@@ -122,7 +135,6 @@ export async function OAuthAuthentication(
 ): Promise<Response> {
   const {
     email: _email,
-    sub,
     name,
     scope,
     issuer,
@@ -134,7 +146,8 @@ export async function OAuthAuthentication(
   } = account
   const { payload } = request
   const outcome = await runInTransaction(request, async () => {
-    if (isBlankIdentifier(issuer) || isBlankIdentifier(sub)) {
+    const sub = normalizeSubject(account.sub)
+    if (isBlankIdentifier(issuer) || sub === null) {
       throw new InvalidAPIRequest()
     }
     let userRecord: (JsonObject & TypeWithID) | null = null
@@ -174,8 +187,8 @@ export async function OAuthAuthentication(
         id: accountRecord.id,
         data: {
           scope,
-          name: name,
-          picture: picture,
+          name: name ?? "",
+          picture: picture ?? "",
           access_token,
           refresh_token,
           expires_in,
@@ -183,14 +196,13 @@ export async function OAuthAuthentication(
         req: request,
       })
     } else {
-      const normalizedEmail =
-        typeof _email === "string" ? _email.toLowerCase() : ""
-      if (normalizedEmail.trim() === "") {
+      const normalizedEmail = normalizeAccountEmail(_email).trim()
+      if (normalizedEmail === "") {
         throw new MissingEmailAPIError()
       }
       userRecord = await _createUser({
         email: normalizedEmail,
-        name,
+        name: name ?? "",
         request,
         collections,
         allowOAuthAutoSignUp,
@@ -200,8 +212,8 @@ export async function OAuthAuthentication(
           collection: collections.accountsCollection,
           data: {
             scope,
-            name: name,
-            picture: picture,
+            name: name ?? "",
+            picture: picture ?? "",
             issuerName: issuer,
             access_token,
             refresh_token,
@@ -264,7 +276,7 @@ export async function OAuthAuthentication(
     const storedEmail =
       typeof storedEmailValue === "string" && storedEmailValue.trim() !== ""
         ? storedEmailValue
-        : _email.toLowerCase()
+        : normalizeAccountEmail(_email).trim()
     const fieldsToSign = getFieldsToSign({
       user: claimUser as TypedUser,
       email: storedEmail,
