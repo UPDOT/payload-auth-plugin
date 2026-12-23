@@ -32,7 +32,6 @@ export function SessionHandlers(
         cookieName,
         request,
         internals,
-        [],
       )
     case "signout":
       return SessionSignout(cookieName, request)

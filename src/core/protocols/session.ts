@@ -1,13 +1,15 @@
-import { parseCookies, type PayloadRequest } from "payload"
 import {
-  UnauthorizedAPIRequest,
-  UserNotFoundAPIError,
-} from "../errors/apiErrors.js"
+  getFieldsToSign,
+  parseCookies,
+  type PayloadRequest,
+  type TypedUser,
+} from "payload"
+import { UnauthorizedAPIRequest } from "../errors/apiErrors.js"
 import {
   createSessionCookies,
   getTokenExpiration,
-  verifySessionCookie,
 } from "../utils/cookies.js"
+import { extendSession, liveSession } from "../utils/session.js"
 import { ErrorKind, SuccessKind } from "../../types.js"
 
 const invalidSessionResponse = () =>
@@ -31,39 +33,47 @@ export const SessionRefresh = async (
 ) => {
   const { payload } = request
   const cookies = parseCookies(request.headers)
-  const token = cookies.get(cookieName)
-  if (!token) {
+  if (!cookies.get(cookieName)) {
     return new UnauthorizedAPIRequest()
   }
 
-  const collectionConfig = payload.config.collections.find(
-    (collection) => collection.slug === usersCollectionSlug,
-  )
+  const live = await liveSession(request, usersCollectionSlug, cookieName)
+  if (!live) {
+    return invalidSessionResponse()
+  }
+  const { user, collectionConfig, session } = live
   const tokenExpiration = getTokenExpiration(
-    collectionConfig?.auth ? collectionConfig.auth.tokenExpiration : undefined,
+    collectionConfig.auth ? collectionConfig.auth.tokenExpiration : undefined,
   )
-  let jwtResponse
-  try {
-    jwtResponse = await verifySessionCookie(
-      token,
-      payload.secret,
+  if (
+    session &&
+    !(await extendSession(
+      request,
       usersCollectionSlug,
+      user.id,
+      session.id,
       tokenExpiration,
-    )
-  } catch {
+    ))
+  ) {
     return invalidSessionResponse()
   }
-  if (!jwtResponse.payload) {
-    return invalidSessionResponse()
-  }
+
+  // Sign the stored values, never the claims of the presented token.
+  const fieldsToSign = getFieldsToSign({
+    user: { ...user, collection: usersCollectionSlug } as unknown as TypedUser,
+    email: user.email,
+    sid: session?.id,
+    collectionConfig,
+  })
+
   let refreshCookies: string[] = []
   refreshCookies = [
     ...(await createSessionCookies(
       cookieName,
       payload.secret,
-      jwtResponse.payload,
+      fieldsToSign,
       tokenExpiration,
-      collectionConfig?.auth || false,
+      collectionConfig.auth || false,
       payload.config.serverURL,
     )),
   ]
@@ -92,7 +102,6 @@ export const SessionUser = async (
   internal: {
     usersCollectionSlug: string
   },
-  fields: string[],
 ) => {
   const { payload } = request
 
@@ -114,33 +123,13 @@ export const SessionUser = async (
     )
   }
 
-  const collectionConfig = payload.config.collections.find(
-    (collection) => collection.slug === internal.usersCollectionSlug,
+  const live = await liveSession(
+    request,
+    internal.usersCollectionSlug,
+    cookieName,
   )
-  const tokenExpiration = getTokenExpiration(
-    collectionConfig?.auth ? collectionConfig.auth.tokenExpiration : undefined,
-  )
-  let jwtResponse
-  try {
-    jwtResponse = await verifySessionCookie(
-      token,
-      payload.secret,
-      internal.usersCollectionSlug,
-      tokenExpiration,
-    )
-  } catch {
+  if (!live) {
     return invalidSessionResponse()
-  }
-  if (!jwtResponse.payload) {
-    return invalidSessionResponse()
-  }
-
-  const doc = await request.payload.findByID({
-    collection: internal.usersCollectionSlug,
-    id: jwtResponse.payload.id,
-  })
-  if (!doc?.id) {
-    return new UserNotFoundAPIError()
   }
 
   return new Response(
@@ -150,8 +139,8 @@ export const SessionUser = async (
       data: {
         isAuthenticated: true,
         user: {
-          id: doc.id,
-          email: doc.email,
+          id: live.user.id,
+          email: live.user.email,
         },
       },
       isSuccess: true,

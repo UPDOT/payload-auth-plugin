@@ -168,12 +168,15 @@ export async function boot(t: any, opts: any = {}) {
         showHiddenFields: true,
       })
     ).docs[0]
-  const set = async (data: Record<string, unknown>) =>
-    p.db.updateOne({
+  // Payload 3.48 needs every required column when an array field is written.
+  const set = async (data: Record<string, unknown>) => {
+    const { id, email } = await row()
+    return p.db.updateOne({
       collection: "members",
-      id: (await row()).id,
-      data,
+      id,
+      data: { email, ...data },
     })
+  }
 
   const oauth = async (over = {}, req?: PayloadRequest) =>
     OAuthAuthentication(
