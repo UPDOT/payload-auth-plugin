@@ -1,6 +1,30 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+## 0.7.15
+
+This release makes password sign-in respect two Payload security settings that it ignored before. **Everyone using `PasswordProvider` should upgrade.** There is no database migration.
+
+### ⬆️ Before You Upgrade
+
+- **If your users collection sets `auth.verify`,** users who have not verified their email can no longer sign in with a password. Check that verification emails are being delivered first.
+- **If your users collection has `auth` turned on,** accounts now lock after too many wrong passwords. Payload's defaults are 5 tries and 10 minutes. Change them with `maxLoginAttempts` and `lockTime`.
+- **If your code calls the OAuth callback itself and reads JSON errors,** it now gets a redirect instead.
+
+### 🔒 Security
+
+- Password sign-in follows `maxLoginAttempts` and `lockTime`. A locked account gets the same reply as a wrong password, and completing password recovery unlocks it (#68).
+- With `auth.verify` on, unverified users cannot sign in with a password, and `allowAutoSignin` does not sign them in. OAuth sign-in is unchanged.
+
+### 🐛 Bug Fixes
+
+- A failed OAuth sign-in redirects to `errorRedirectPath` with `error` and `message` query parameters, as the docs always said, instead of showing raw JSON. The server log says which setting refused the sign-in.
+- The plugin warns at startup when `auth.disableLocalStrategy` makes sign-in impossible (#153).
+- The name clash warning also catches names with capital letters, and explains how to fix the 404s (#156).
+
+### 📝 Documentation
+
+- The docs explain when to turn on Payload `auth` and how to set session length and cookies (#144).
+- The README and docs links work again (#155).
 
 ## 0.7.14
 
