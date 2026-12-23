@@ -43,18 +43,30 @@ new AuthClient(name: string, options?: { payloadBaseURL?: string })
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `name` | `string` | Yes | Must match the `name` option passed to `authPlugin()` in your Payload config. This is used to construct the correct API endpoint paths (e.g. `/api/{name}/oauth/...`). |
-| `options.payloadBaseURL` | `string` | No | Base URL of your Payload server. Defaults to `process.env.NEXT_PUBLIC_PAYLOAD_AUTH_URL`. Useful when you need to point to a different server in tests or SSR contexts. |
+| `options.payloadBaseURL` | `string` | No | Explicit non-empty base URL of your Payload server. Takes precedence over the environment variable and browser origin. Path prefixes are preserved and trailing slashes are removed before endpoint paths are appended. Useful when you need to point to a different server in tests or SSR contexts. |
 
-**Throws** `MissingPayloadAuthBaseURL` if neither `options.payloadBaseURL` nor `NEXT_PUBLIC_PAYLOAD_AUTH_URL` is set.
+**Base URL resolution:** The client uses the first non-empty value in this order:
+
+1. `options.payloadBaseURL`
+2. `NEXT_PUBLIC_PAYLOAD_AUTH_URL` (read directly so Next.js can inline it at build time; handled safely in browsers where `process` is absent)
+3. `window.location.origin` in the browser
+
+The URL is looked up each time you use the client, so you can create one client in a shared file. On the server there is no browser address: calling a method there without a URL or the environment variable throws `MissingPayloadAuthBaseURL`.
 
 ```ts
-// Standard setup — reads base URL from environment variable
+// Standard setup — reads base URL from environment variable, or the browser origin
 export const adminAuthClient = new AuthClient('admin')
 
 // Explicit base URL — useful for testing or SSR overrides
 export const appAuthClient = new AuthClient('app', {
   payloadBaseURL: 'https://api.myapp.com',
 })
+
+// Path prefixes are kept and a trailing slash is not doubled
+export const prefixedAuthClient = new AuthClient('app', {
+  payloadBaseURL: 'https://api.myapp.com/payload/',
+})
+// Requests go to https://api.myapp.com/payload/api/app/...
 ```
 
 ---
@@ -90,11 +102,15 @@ Triggers an OAuth / OIDC sign-in by redirecting the browser to the provider's au
 oauth(provider: OauthProvider): void
 ```
 
+`OauthProvider` suggests the built-in provider IDs in your editor and accepts any configured provider ID, including custom providers and Keycloak `identifier` values such as `'realm-a'`.
+
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `provider` | `string` | The provider ID — must match one of the providers registered in `authPlugin()`. Common values: `'google'`, `'github'`, `'discord'`, `'auth0'`, etc. |
+| `provider` | `string` | The provider ID — must match the `id` of a provider registered in `authPlugin()` (for Keycloak, the configured `identifier`). Common values: `'google'`, `'github'`, `'discord'`, `'auth0'`, etc. |
 
-The function constructs `{baseURL}/api/{name}/oauth/authorization/{provider}` and sets `window.location.href` to initiate the redirect flow. After the OAuth callback completes, the browser is redirected to either `successRedirectPath` or `errorRedirectPath`.
+The function constructs `{baseURL}/api/{name}/oauth/authorization/{provider}` (without doubling a trailing slash) and sets `window.location.href` to initiate the redirect flow. After the OAuth callback completes, the browser is redirected to either `successRedirectPath` or `errorRedirectPath`.
+
+An ID may contain only letters, digits and `-`, `.`, `_` or `~`. Anything else throws `InvalidProvider` before the browser navigates.
 
 **Example:**
 
@@ -110,9 +126,28 @@ export function OAuthButtons() {
       <button onClick={() => oauth('google')}>Sign in with Google</button>
       <button onClick={() => oauth('github')}>Sign in with GitHub</button>
       <button onClick={() => oauth('discord')}>Sign in with Discord</button>
+      <button onClick={() => oauth('realm-a')}>Sign in with Realm A</button>
     </div>
   )
 }
+```
+
+#### Provider IDs and profile handling
+
+`getOAuthProviders()` and the `/:resource/:provider` endpoint route already accept every configured provider ID, including arbitrary Keycloak `identifier` values. The callback handling differs by protocol:
+
+- **OAuth 2.0 providers** call the provider's `profile(profile)` callback with the raw UserInfo response and use the returned `AccountInfo`. Unknown OAuth 2.0 provider IDs have no trusted email-verification evidence, so they cannot link an existing account by email, even when `allowVerifiedLink` is enabled.
+- **OIDC providers** read the validated ID token claims and the subject-matched UserInfo response directly instead of relying on the `profile` callback for callback data.
+
+Custom providers can import their config types from `payload-auth-plugin/providers`:
+
+```ts
+import type {
+  AccountInfo,
+  OAuth2ProviderConfig,
+  OAuthProviderConfig,
+  OIDCProviderConfig,
+} from 'payload-auth-plugin/providers'
 ```
 
 ---

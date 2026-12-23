@@ -25,3 +25,10 @@ export {
   GitLabAuthProvider, GoogleAuthProvider, JumpCloudAuthProvider, KeyCloakAuthProvider, MicrosoftEntraAuthProvider, OktaAuthProvider, PasskeyAuthProvider, PasswordProvider, RobloxAuthProvider, SlackAuthProvider, TwitchAuthProvider
 }
 
+export type {
+  AccountInfo,
+  OAuth2ProviderConfig,
+  OAuthProviderConfig,
+  OIDCProviderConfig,
+} from "../types.js"
+

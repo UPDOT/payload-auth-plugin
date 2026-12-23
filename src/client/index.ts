@@ -13,23 +13,47 @@ import { getClientSession, getSession } from "./session.js"
 import { signin } from "./signin.js"
 import { signout } from "./signout.js"
 
+const configuredURL = (value: unknown): string | undefined =>
+  typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : undefined
+
+const envBaseURL = (): string | undefined => {
+  try {
+    return process.env.NEXT_PUBLIC_PAYLOAD_AUTH_URL
+  } catch {
+    return undefined
+  }
+}
+
+const browserBaseURL = (): string | undefined => {
+  if (typeof window === "undefined") {
+    return undefined
+  }
+  return configuredURL(window.location?.origin)
+}
+
 class AuthClient {
-  private baseURL: string
   constructor(
     private name: string,
-    options?:
+    private options?:
       | {
           payloadBaseURL?: string | undefined
         }
       | undefined,
-  ) {
-    if (!options?.payloadBaseURL && !process.env.NEXT_PUBLIC_PAYLOAD_AUTH_URL) {
+  ) {}
+
+  // Resolved on use, not in the constructor: frameworks such as Next.js also
+  // load client modules on the server, where there is no browser origin yet.
+  private get baseURL(): string {
+    const baseURL =
+      configuredURL(this.options?.payloadBaseURL) ??
+      configuredURL(envBaseURL()) ??
+      browserBaseURL()
+    if (!baseURL) {
       throw new MissingPayloadAuthBaseURL()
     }
-
-    this.baseURL =
-      options?.payloadBaseURL ??
-      (process.env.NEXT_PUBLIC_PAYLOAD_AUTH_URL as string)
+    return baseURL.replace(/\/+$/, "")
   }
 
   /**
