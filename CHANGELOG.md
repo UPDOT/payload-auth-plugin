@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+### Patch Changes
+
+- ee2efc5: Add a complete README with a quick start, all options, providers and endpoints. The setup guide no longer shows collections that import each other, and Roblox now has a docs page.
+
 ## 0.8.0
 
 This release applies Payload's email verification to OAuth sign-ins, saves provider profile data on your users, and fixes problems found by testing on real PostgreSQL and MongoDB databases. **It has breaking changes, and SQL projects need a database migration.** Follow the [migration guide](https://github.com/UPDOT/payload-auth-plugin/blob/main/docs/migration-0.8.md).
