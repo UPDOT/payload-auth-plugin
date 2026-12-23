@@ -9,7 +9,7 @@ const DEFAULT_SIGNUP_FIELDS = [
   "displayName",
 ] as const
 
-const SCALAR_FIELD_TYPES = new Set([
+export const SCALAR_FIELD_TYPES = new Set([
   "text",
   "textarea",
   "number",
@@ -122,7 +122,7 @@ const isPrototypePath = (key: string): boolean => {
     .some((segment) => PROTOTYPE_KEYS.has(segment))
 }
 
-const isReservedSignupField = (key: string): boolean => {
+export const isReservedSignupField = (key: string): boolean => {
   if (isPrototypePath(key)) return true
   const lower = key.toLowerCase()
   if (RESERVED_SIGNUP_FIELDS.has(lower)) return true

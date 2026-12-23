@@ -18,6 +18,7 @@ Source: [`src/plugin.ts`](../src/plugin.ts) · Type: [`PluginOptions`](../src/pl
   - [providers](#providers)
   - [allowOAuthAutoSignUp](#allowoauthautosignup)
   - [allowVerifiedLink](#allowverifiedlink)
+  - [oauthProfile](#oauthprofile)
   - [successRedirectPath](#successredirectpath)
   - [errorRedirectPath](#errorredirectpath)
 - [Full Example](#full-example)
@@ -311,6 +312,54 @@ authPlugin({
 
 ---
 
+### `oauthProfile`
+
+| | |
+|---|---|
+| **Type** | `OAuthProfileMapping` |
+| **Default** | — |
+| **Required** | No |
+
+Saves data from an OAuth or OIDC provider on your own user fields when a user signs up. Existing users are only updated if you set `updateOnSignIn: true`, which overwrites edits made in your app.
+
+- **`fields`**: the user fields that may be filled. Each must be a top-level field that holds a single value (`text`, `textarea`, `number`, `checkbox`, `select`, `radio` or `date`). A wrong name stops the app at startup.
+- **`map`**: receives `{ provider, issuer, sub, name, picture, userInfo, claims }` and returns the values to save. `userInfo` is the provider's own response, and `claims` holds the ID token claims of OIDC providers. Leave a field out to keep its value, or return `null` to clear it. It cannot be async. If it throws or returns a wrong value, the sign-in fails and the server log names the field.
+
+> **Never map roles or permissions.** Users can edit much of their provider profile. The plugin refuses common names such as `role`, `permissions` and `email`, but it cannot recognise your own names for them.
+
+The values are saved even when users cannot edit the field themselves.
+
+```ts
+// GitHub avatar URL; users collection: { name: 'avatar', type: 'text' }
+authPlugin({
+  // ...
+  oauthProfile: {
+    fields: ['avatar'],
+    map: ({ userInfo }) => ({
+      avatar:
+        typeof userInfo.avatar_url === 'string' ? userInfo.avatar_url : null,
+    }),
+  },
+})
+```
+
+```ts
+// Keycloak department claim; users collection: { name: 'department', type: 'text' }
+authPlugin({
+  // ...
+  oauthProfile: {
+    fields: ['department'],
+    map: ({ claims }) => ({
+      department:
+        typeof claims.department === 'string' ? claims.department : null,
+    }),
+    updateOnSignIn: true,
+  },
+})
+```
+
+---
+
 ### `successRedirectPath`
 
 | | |
@@ -466,6 +515,7 @@ The plugin performs several checks at startup and throws descriptive errors if t
 | `disableLocalStrategy` with admin | `useAdmin: true` and the users collection has a truthy `auth.disableLocalStrategy`; the error names the collection and says to remove it | [`src/core/preflights/collections.ts`](../src/core/preflights/collections.ts) |
 | `disableLocalStrategy` without sessions | A frontend instance where `disableLocalStrategy` removes the sessions field and `auth.useSessions` is not `false`; the error names the collection and says to remove `disableLocalStrategy` or set `useSessions` to `false` | [`src/core/preflights/collections.ts`](../src/core/preflights/collections.ts) |
 | Plugin name collision | The plugin `name`, as typed or formatted, equals a collection slug; the error names both and suggests a `-auth` name plus the callback URL and `AuthClient` changes | [`src/core/preflights/collections.ts`](../src/core/preflights/collections.ts) |
+| Invalid `oauthProfile` field | A name in `oauthProfile.fields` is reserved, missing from the users collection, or cannot hold a single value; the error names the field | [`src/core/utils/oauthProfile.ts`](../src/core/utils/oauthProfile.ts) |
 
 These errors are thrown at **build time** (when Payload initialises), not at request time, so misconfiguration is caught immediately on startup. A disabled plugin (`enabled: false`) never runs these checks and never throws.
 

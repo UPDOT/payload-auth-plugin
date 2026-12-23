@@ -26,6 +26,7 @@ import type { Config, Endpoint, Plugin } from "payload"
 import type {
   PasswordProviderConfig,
   OAuthProviderConfig,
+  OAuthProfileMapping,
   PasskeyProviderConfig,
 } from "./types.js"
 import {
@@ -44,6 +45,7 @@ import {
   SessionEndpointStrategy,
 } from "./core/endpoints.js"
 import { formatSlug } from "./core/utils/slug.js"
+import { validateOAuthProfileMapping } from "./core/utils/oauthProfile.js"
 import {
   preflightAuthCheck,
   preflightCollectionCheck,
@@ -124,6 +126,12 @@ interface PluginOptions {
    *
    */
   allowVerifiedLink?: boolean | undefined
+
+  /**
+   * Save provider profile data, such as an avatar URL, on your own user fields.
+   * Never map roles or permissions.
+   */
+  oauthProfile?: OAuthProfileMapping | undefined
 
   /**
    * Path to redirect upon successful signin, signups and etc
@@ -260,6 +268,10 @@ export const authPlugin =
       (collection) => collection.slug === usersCollectionSlug,
     )
     preflightAuthCheck(usersCollectionSlug, usersConfig, Boolean(useAdmin))
+    validateOAuthProfileMapping(
+      pluginOptions.oauthProfile,
+      usersConfig?.fields,
+    )
     return {
       ...config,
       endpoints: [

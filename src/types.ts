@@ -1,6 +1,24 @@
 import type { AuthorizationServer } from "oauth4webapi"
 import { AuthOperationsFromCollectionSlug, Collection, PayloadRequest, StringKeyOf } from "payload"
 
+export type OAuthProfileInput = Readonly<{
+  provider: string
+  issuer: string
+  sub: string
+  name: string
+  picture: string
+  userInfo: Readonly<Record<string, unknown>>
+  claims: Readonly<Record<string, unknown>>
+}>
+
+export type OAuthProfileMapping = {
+  fields: readonly string[]
+  map: (
+    input: OAuthProfileInput,
+  ) => Record<string, string | number | boolean | null | undefined>
+  updateOnSignIn?: boolean | undefined
+}
+
 export enum ErrorKind {
   NotFound = "NotFound",
   InternalServer = "InternalServer",

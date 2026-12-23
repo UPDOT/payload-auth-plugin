@@ -1,4 +1,9 @@
 import { AuthClient } from "../src/client/index.js"
+import { authPlugin } from "../src/index.js"
+import type {
+  OAuthProfileInput,
+  OAuthProfileMapping,
+} from "../src/index.js"
 import type {
   AccountInfo,
   OAuth2ProviderConfig,
@@ -52,4 +57,70 @@ client.signin().oauth("google")
 const dynamicProvider: string = "realm-a"
 client.signin().oauth(dynamicProvider)
 
-export { selected }
+const profileMapping: OAuthProfileMapping = {
+  fields: ["picture", "bio"],
+  map: (input) => {
+    const { provider, issuer, sub, name, picture } = input
+    const info: Readonly<Record<string, unknown>> = input.userInfo
+    const claims: Readonly<Record<string, unknown>> = input.claims
+    const rawAvatar = info["avatar_url"]
+    const avatar = typeof rawAvatar === "string" ? rawAvatar : picture
+    const department = claims["department"]
+    const identity = [provider, issuer, sub, name, avatar, department] as const
+    if (typeof department !== "string") {
+      return { picture: avatar, bio: null }
+    }
+    return {
+      picture: avatar,
+      bio: `${department}:${identity[2]}`,
+    }
+  },
+  updateOnSignIn: true,
+}
+
+const invalidScalar = {
+  fields: ["picture"],
+  map: () => ({
+    // @ts-expect-error profile mapping values must be scalar or null
+    picture: { url: "https://id.example/ada.png" },
+  }),
+} satisfies OAuthProfileMapping
+
+const asyncMapping: OAuthProfileMapping = {
+  fields: ["picture"],
+  // @ts-expect-error map must return the patch synchronously
+  map: async () => ({ picture: "https://id.example/ada.png" }),
+}
+
+const badFields = {
+  // @ts-expect-error fields must be strings
+  fields: [42],
+  map: () => ({}),
+} satisfies OAuthProfileMapping
+
+const narrowing = (input: OAuthProfileInput) => {
+  if (typeof input.userInfo["department"] === "string") {
+    return input.userInfo["department"]
+  }
+  return null
+}
+
+const configured = authPlugin({
+  name: "app",
+  usersCollectionSlug: "users",
+  accountsCollectionSlug: "accounts",
+  successRedirectPath: "/",
+  errorRedirectPath: "/",
+  providers: [],
+  oauthProfile: profileMapping,
+})
+
+export {
+  selected,
+  profileMapping,
+  invalidScalar,
+  asyncMapping,
+  badFields,
+  narrowing,
+  configured,
+}
