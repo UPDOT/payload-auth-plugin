@@ -31,7 +31,7 @@ Source: [`src/providers/index.ts`](../../src/providers/index.ts)
 | **OIDC** | OpenID Connect providers. Use an `issuer` URL for discovery. Tokens include an `id_token`. |
 | **OAuth 2.0** | Plain OAuth 2.0 providers. Use explicit `authorization_server` endpoint URLs. No `id_token`. |
 | **Password** | Email + password credential authentication with signup, forgot password, and recovery flows. |
-| **Passkey** | WebAuthn / FIDO2 passkey authentication. ⚠️ Disabled in 0.7.14 — no routes are registered. |
+| **Passkey** | WebAuthn / FIDO2 passkey authentication. Disabled since 0.7.14: no routes are registered. |
 
 ---
 
@@ -55,6 +55,7 @@ Source: [`src/providers/index.ts`](../../src/providers/index.ts)
 | [Okta](./okta.md) | OIDC | `OktaAuthProvider` | `okta` |
 | [Twitch](./twitch.md) | OAuth 2.0 | `TwitchAuthProvider` | `twitch` |
 | [JumpCloud](./jumpcloud.md) | OAuth 2.0 | `JumpCloudAuthProvider` | `jumpcloud` |
+| [Roblox](./roblox.md) | OIDC | `RobloxAuthProvider` | `roblox` |
 
 ---
 

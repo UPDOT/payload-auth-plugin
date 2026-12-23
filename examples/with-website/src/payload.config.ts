@@ -114,7 +114,7 @@ export default buildConfig({
   },
   email: resendAdapter({
     defaultFromAddress: 'delivered@resend.dev',
-    defaultFromName: 'AuthSmith',
+    defaultFromName: 'Payload Auth Example',
     apiKey: process.env.RESEND_API_KEY || '',
   }),
 })

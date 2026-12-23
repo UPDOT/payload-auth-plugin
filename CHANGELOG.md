@@ -87,7 +87,7 @@ Tested on SQLite with Payload 3.97.0 and 3.48.0. MongoDB support was checked by 
 - **Review existing users for roles or values they should not have.** Earlier versions accepted any profile field at sign-up.
 - **Remove `PasskeyAuthProvider`.** Passkeys are disabled in this release, and existing passkey accounts cannot sign in.
 - **Check for a name clash.** If the plugin warns that its `name` matches a collection slug, rename the plugin and update your provider callback URLs and client.
-- **Microsoft Entra accounts with an old issuer URL (#143)** no longer match. See [Microsoft Entra](https://github.com/authsmith/payload-auth-plugin/blob/main/docs/providers/microsoft-entra.md#upgrading-from-old-issuer-urls).
+- **Microsoft Entra accounts with an old issuer URL (#143)** no longer match. See [Microsoft Entra](https://github.com/UPDOT/payload-auth-plugin/blob/main/docs/providers/microsoft-entra.md#upgrading-from-old-issuer-urls).
 
 ### 🔒 Security
 
@@ -509,7 +509,7 @@ Tested on SQLite with Payload 3.97.0 and 3.48.0. MongoDB support was checked by 
 
 - File and func name
 - Move files
-- Moves cli to https://github.com/authsmith/cli
+- Moves cli to its own repository
 - Password reset
 
 ### 📚 Documentation

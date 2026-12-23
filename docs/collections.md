@@ -270,13 +270,12 @@ All account operations are denied by default, including for Payload admin users.
 // src/collections/Accounts.ts
 import type { CollectionConfig } from 'payload'
 import { withAccountCollection } from 'payload-auth-plugin/collection'
-import { Users } from './Users'
 
 export const Accounts: CollectionConfig = withAccountCollection(
   {
     slug: 'accounts',
   },
-  Users.slug,
+  'users',
 )
 ```
 
@@ -299,7 +298,7 @@ export const Accounts: CollectionConfig = withAccountCollection(
       },
     ],
   },
-  Users.slug,
+  'users',
 )
 ```
 
@@ -334,7 +333,6 @@ function deleteLinkedAccounts(
 import type { CollectionConfig } from 'payload'
 import { withUsersCollection } from 'payload-auth-plugin/collection'
 import { deleteLinkedAccounts } from 'payload-auth-plugin/collection/hooks'
-import { Accounts } from './Accounts'
 
 export const Users: CollectionConfig = withUsersCollection({
   slug: 'users',
@@ -343,7 +341,7 @@ export const Users: CollectionConfig = withUsersCollection({
   ],
   hooks: {
     beforeDelete: [
-      deleteLinkedAccounts(Accounts.slug),
+      deleteLinkedAccounts('accounts'),
       // You can add more beforeDelete hooks here
     ],
   },

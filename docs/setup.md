@@ -105,19 +105,18 @@ export const Users: CollectionConfig = withUsersCollection({
 
 ### 2.2. Accounts Collection
 
-Use `withAccountCollection` to wrap your accounts collection config. Pass the **users collection slug** as the second argument so the plugin can create the relationship between accounts and users.
+Use `withAccountCollection` to wrap your accounts collection config. Pass the **users collection slug** as the second argument so the plugin can create the relationship between accounts and users. Write the slugs as strings: if `Users` and `Accounts` import each other, the app fails to start.
 
 ```ts
 // src/collections/Accounts.ts
 import type { CollectionConfig } from 'payload'
 import { withAccountCollection } from 'payload-auth-plugin/collection'
-import { Users } from './Users'
 
 export const Accounts: CollectionConfig = withAccountCollection(
   {
     slug: 'accounts',
   },
-  Users.slug,
+  'users',
 )
 ```
 
@@ -147,13 +146,12 @@ Source: [`src/collection/hooks.ts`](../src/collection/hooks.ts)
 import type { CollectionConfig } from 'payload'
 import { withUsersCollection } from 'payload-auth-plugin/collection'
 import { deleteLinkedAccounts } from 'payload-auth-plugin/collection/hooks'
-import { Accounts } from './Accounts'
 
 export const Users: CollectionConfig = withUsersCollection({
   slug: 'users',
   // ... your fields
   hooks: {
-    beforeDelete: [deleteLinkedAccounts(Accounts.slug)],
+    beforeDelete: [deleteLinkedAccounts('accounts')],
   },
 })
 ```

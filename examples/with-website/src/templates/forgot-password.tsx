@@ -5,10 +5,7 @@ import {
   Container,
   Head,
   Heading,
-  Hr,
   Html,
-  Img,
-  Link,
   Preview,
   render,
   Section,
@@ -23,13 +20,6 @@ export const ForgotPasswordTemplate = ({ verificationCode }: Props) => (
     <Body style={main}>
       <Preview>Verify your account to restore your password</Preview>
       <Container style={container}>
-        <Img
-          src={'https://avatars.githubusercontent.com/u/193026825?s=280&v=4'}
-          width="42"
-          height="42"
-          alt="AuthSmith"
-          style={logo}
-        />
         <Heading style={heading}>Your verification link</Heading>
         <Section style={buttonContainer}>
           <Button
@@ -40,23 +30,13 @@ export const ForgotPasswordTemplate = ({ verificationCode }: Props) => (
           </Button>
         </Section>
         <Text style={paragraph}>
-          This link will be valid for the next 15 minutes and can only be used once. If the link
-          does not work, try to reach out to the support team and raise your query:
+          This link is valid for 15 minutes and can only be used once. If it does not work, request
+          a new one.
         </Text>
-        <Hr style={hr} />
-        <Link href="https://authsmith.com" style={reportLink}>
-          AuthSmith
-        </Link>
       </Container>
     </Body>
   </Html>
 )
-
-const logo = {
-  borderRadius: 21,
-  width: 42,
-  height: 42,
-}
 
 const main = {
   backgroundColor: '#ffffff',
@@ -102,14 +82,5 @@ const button = {
   padding: '11px 23px',
 }
 
-const reportLink = {
-  fontSize: '14px',
-  color: '#b4becc',
-}
-
-const hr = {
-  borderColor: '#dfe1e4',
-  margin: '42px 0 26px',
-}
 export const renderForgotPasswordTemplate = async (props: Props) =>
   await render(<ForgotPasswordTemplate {...props} />)
