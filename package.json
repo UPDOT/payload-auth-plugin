@@ -5,7 +5,7 @@
   "sideEffects": false,
   "author": "Sourab Pramanik<shubpramanik241@gmail.com>",
   "license": "MIT",
-  "homepage": "https://github.com/authsmith/payload-auth-plugin",
+  "homepage": "https://github.com/UPDOT/payload-auth-plugin",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/UPDOT/payload-auth-plugin.git"

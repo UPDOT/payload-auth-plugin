@@ -2,7 +2,7 @@
 
 > A step-by-step walkthrough for integrating `payload-auth-plugin` into your Payload CMS project.
 
-**See also:** The [example project](https://github.com/authsmith/payload-auth-plugin/tree/main/examples/with-website) demonstrates a complete working setup with both admin and frontend authentication.
+**See also:** The [example project](https://github.com/UPDOT/payload-auth-plugin/tree/main/examples/with-website) demonstrates a complete working setup with both admin and frontend authentication.
 
 ---
 

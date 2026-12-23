@@ -452,7 +452,7 @@ PasswordProvider({
 })
 ```
 
-> A complete example email template is available in the [example project](https://github.com/authsmith/payload-auth-plugin/tree/main/examples/with-website/src/templates/forgot-password.tsx).
+> A complete example email template is available in the [example project](https://github.com/UPDOT/payload-auth-plugin/tree/main/examples/with-website/src/templates/forgot-password.tsx).
 
 ---
 
