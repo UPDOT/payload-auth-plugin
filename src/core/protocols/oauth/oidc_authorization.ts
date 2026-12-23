@@ -19,6 +19,8 @@ export async function OIDCAuthorization(
   const code_verifier = oauth.generateRandomCodeVerifier()
   const code_challenge = await oauth.calculatePKCECodeChallenge(code_verifier)
   const code_challenge_method = "S256"
+  const state = oauth.generateRandomState()
+  const nonce = oauth.generateRandomNonce()
   const { client_id, issuer, algorithm, scope, params } = providerConfig
 
   const client: oauth.Client = {
@@ -34,20 +36,6 @@ export async function OIDCAuthorization(
   const cookies: string[] = []
 
   const authorizationURL = new URL(as.authorization_endpoint as string)
-  authorizationURL.searchParams.set("client_id", client.client_id)
-  authorizationURL.searchParams.set("redirect_uri", callback_url.toString())
-  authorizationURL.searchParams.set("response_type", "code")
-  if (additionalScope) {
-    const totalScope = `${scope} ${additionalScope}`
-    authorizationURL.searchParams.set("scope", totalScope)
-  } else {
-    authorizationURL.searchParams.set("scope", scope as string)
-  }
-  authorizationURL.searchParams.set("code_challenge", code_challenge)
-  authorizationURL.searchParams.set(
-    "code_challenge_method",
-    code_challenge_method,
-  )
 
   if (params) {
     Object.entries(params).map(([key, value]) => {
@@ -55,12 +43,26 @@ export async function OIDCAuthorization(
     })
   }
 
-  if (as.code_challenge_methods_supported?.includes("S256") !== true) {
-    const nonce = oauth.generateRandomNonce()
-    authorizationURL.searchParams.set("nonce", nonce)
-    cookies.push(createFlowCookie(names.nonce, nonce, serverURL))
-  }
+  // A scope configured through `params` replaces the provider default.
+  const baseScope = params?.scope ?? scope
+  authorizationURL.searchParams.set("client_id", client.client_id)
+  authorizationURL.searchParams.set("redirect_uri", callback_url.toString())
+  authorizationURL.searchParams.set("response_type", "code")
+  authorizationURL.searchParams.set("code_challenge", code_challenge)
+  authorizationURL.searchParams.set(
+    "code_challenge_method",
+    code_challenge_method,
+  )
+  authorizationURL.searchParams.set("state", state)
+  authorizationURL.searchParams.set("nonce", nonce)
+  authorizationURL.searchParams.set(
+    "scope",
+    additionalScope ? `${baseScope} ${additionalScope}` : baseScope,
+  )
+
   cookies.push(createFlowCookie(names.verifier, code_verifier, serverURL))
+  cookies.push(createFlowCookie(names.state, state, serverURL))
+  cookies.push(createFlowCookie(names.nonce, nonce, serverURL))
 
   const res = new Response(null, {
     status: 302,

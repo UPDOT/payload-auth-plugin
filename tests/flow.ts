@@ -147,6 +147,7 @@ export async function flow(
   alter = (u: URL) => {},
   grant = {},
   instance = "app",
+  discovery = {},
 ) {
   const mock = t.mock.method(globalThis, "fetch", async (input) => {
     const u = new URL(input.url ?? String(input))
@@ -157,6 +158,7 @@ export async function flow(
         token_endpoint: u.origin + "/token",
         userinfo_endpoint: u.origin + "/userinfo",
         code_challenge_methods_supported: ["S256"],
+        ...discovery,
       })
     if (u.pathname.endsWith("/token") || u.pathname.endsWith("/access_token"))
       return Response.json({

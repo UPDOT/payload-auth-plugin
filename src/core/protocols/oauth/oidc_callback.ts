@@ -32,9 +32,10 @@ export async function OIDCCallback(
   const names = flowCookieNames(pluginType, providerConfig.id)
 
   const code_verifier = parsedCookies.get(names.verifier)
+  const state = parsedCookies.get(names.state)
   const nonce = parsedCookies.get(names.nonce)
 
-  if (!code_verifier) {
+  if (!code_verifier || !state || !nonce) {
     throw new MissingOrInvalidSession()
   }
 
@@ -54,16 +55,16 @@ export async function OIDCCallback(
   )
   const issuer_url = new URL(issuer) as URL
 
+  const returnedStates = current_url.searchParams.getAll("state")
+  if (returnedStates.length !== 1 || returnedStates[0] !== state) {
+    throw new MissingOrInvalidSession()
+  }
+
   const as = await oauth
     .discoveryRequest(issuer_url, { algorithm })
     .then((response) => oauth.processDiscoveryResponse(issuer_url, response))
 
-  const params = oauth.validateAuthResponse(
-    as,
-    client,
-    current_url,
-    providerConfig?.params?.state || undefined,
-  )
+  const params = oauth.validateAuthResponse(as, client, current_url, state)
 
   const grantResponse = await oauth.authorizationCodeGrantRequest(
     as,
@@ -86,7 +87,7 @@ export async function OIDCCallback(
     client,
     response,
     {
-      expectedNonce: nonce as string,
+      expectedNonce: nonce,
       requireIdToken: true,
     },
   )

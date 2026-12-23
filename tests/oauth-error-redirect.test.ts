@@ -231,22 +231,26 @@ test("OIDC unverified email redirects", async (t) => {
     extra: [GoogleAuthProvider({ client_id: "x", client_secret: "y" })],
   })
   const { privateKey } = await jose.generateKeyPair("RS256")
-  const now = Math.floor(Date.now() / 1000)
-  const id_token = await new jose.SignJWT({})
-    .setProtectedHeader({ alg: "RS256" })
-    .setIssuer("https://accounts.google.com")
-    .setAudience("x")
-    .setSubject("google-sub-1")
-    .setIssuedAt(now)
-    .setExpirationTime(now + 300)
-    .sign(privateKey)
+  const grant: { id_token?: string } = {}
   const r = await flow(
     t,
     f,
     "google",
     { sub: "google-sub-1", email, email_verified: false },
-    undefined,
-    { id_token },
+    async (url) => {
+      const nonce = url.searchParams.get("nonce")
+      a.ok(nonce, "authorization sends the nonce")
+      const now = Math.floor(Date.now() / 1000)
+      grant.id_token = await new jose.SignJWT({ nonce })
+        .setProtectedHeader({ alg: "RS256" })
+        .setIssuer("https://accounts.google.com")
+        .setAudience("x")
+        .setSubject("google-sub-1")
+        .setIssuedAt(now)
+        .setExpirationTime(now + 300)
+        .sign(privateKey)
+    },
+    grant,
   )
   assertOAuthFailure(
     r,
