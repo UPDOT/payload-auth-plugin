@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
+import { AuthMessage } from '@/components/AuthMessage'
 import { appAuthClient } from '@/lib/auth'
 
 const signinFormSchema = z.object({
@@ -52,6 +53,7 @@ const Page = () => {
         <div className="flex items-center justify-center pt-5">
           <h4 className="text-xl font-medium">Sign In</h4>
         </div>
+        <AuthMessage />
         <div className="space-y-2">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(handleSignin)} className="space-y-8">

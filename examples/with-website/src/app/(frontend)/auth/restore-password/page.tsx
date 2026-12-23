@@ -1,6 +1,6 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
@@ -15,13 +15,13 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { appAuthClient } from '@/lib/auth'
 
 const formSchema = z
   .object({
-    password: z.string().min(4),
-    confirmPassword: z.string().min(4),
+    password: z.string().min(8),
+    confirmPassword: z.string(),
   })
   .superRefine(({ password, confirmPassword }, ctx) => {
     if (confirmPassword !== password) {
@@ -42,12 +42,31 @@ const Page = () => {
     },
   })
 
-  const searchParams = useSearchParams()
   const router = useRouter()
-  const code = searchParams.get('restore_code')
+  const [code, setCode] = useState<string | null>(null)
+  const hasReadHash = useRef(false)
+
+  useEffect(() => {
+    if (hasReadHash.current) return
+    hasReadHash.current = true
+    const params = new URLSearchParams(window.location.hash.slice(1))
+    setCode(params.get('code') ?? '')
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [])
+
+  if (code === null) {
+    return null
+  }
 
   if (!code) {
-    return null
+    return (
+      <div className="w-full min-h-screen h-full px-16 py-28">
+        <div className="space-y-4 w-full max-w-[440px] mx-auto border border-white/40 rounded-xl overflow-hidden p-6 text-center">
+          <p>This recovery link is missing its token.</p>
+          <a href="/auth/forgot-password">Request a new recovery link</a>
+        </div>
+      </div>
+    )
   }
 
   const handleSubmit = async (value: z.infer<typeof formSchema>) => {
@@ -81,7 +100,7 @@ const Page = () => {
                   <FormItem>
                     <FormLabel>New Password</FormLabel>
                     <FormControl>
-                      <Input placeholder="Enter your email" {...field} type="password" />
+                      <Input placeholder="Enter your new password" {...field} type="password" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -94,7 +113,7 @@ const Page = () => {
                   <FormItem>
                     <FormLabel>Confirm Password</FormLabel>
                     <FormControl>
-                      <Input placeholder="Enter your password" {...field} type="password" />
+                      <Input placeholder="Confirm your password" {...field} type="password" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

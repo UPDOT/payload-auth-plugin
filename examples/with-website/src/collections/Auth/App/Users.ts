@@ -4,7 +4,7 @@ import { withUsersCollection } from 'payload-auth-plugin/collection'
 export const AppUsers = withUsersCollection({
   slug: 'appUsers',
   admin: {
-    defaultColumns: ['fullName', 'email'],
+    defaultColumns: ['first_name', 'last_name', 'email'],
     useAsTitle: 'email',
   },
   fields: [

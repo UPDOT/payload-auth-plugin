@@ -14,5 +14,14 @@ export const AdminLoginView: React.FC<AdminViewServerProps> = ({
     redirect('/admin')
   }
 
-  return <AdminLoginViewClient />
+  const message = Array.isArray(searchParams?.message)
+    ? searchParams.message[0]
+    : searchParams?.message
+
+  return (
+    <Fragment>
+      {message && <p>{message}</p>}
+      <AdminLoginViewClient />
+    </Fragment>
+  )
 }

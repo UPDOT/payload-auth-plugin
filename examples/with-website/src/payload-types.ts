@@ -384,7 +384,6 @@ export interface User {
   hashedPassword?: string | null;
   hashSalt?: string | null;
   hashIterations?: number | null;
-  verificationCode?: string | null;
   verificationHash?: string | null;
   verificationTokenExpire?: number | null;
   verificationKind?: string | null;
@@ -809,7 +808,6 @@ export interface AppUser {
   hashedPassword?: string | null;
   hashSalt?: string | null;
   hashIterations?: number | null;
-  verificationCode?: string | null;
   verificationHash?: string | null;
   verificationTokenExpire?: number | null;
   verificationKind?: string | null;
@@ -1420,7 +1418,6 @@ export interface UsersSelect<T extends boolean = true> {
   hashedPassword?: T;
   hashSalt?: T;
   hashIterations?: T;
-  verificationCode?: T;
   verificationHash?: T;
   verificationTokenExpire?: T;
   verificationKind?: T;
@@ -1478,7 +1475,6 @@ export interface AppUsersSelect<T extends boolean = true> {
   hashedPassword?: T;
   hashSalt?: T;
   hashIterations?: T;
-  verificationCode?: T;
   verificationHash?: T;
   verificationTokenExpire?: T;
   verificationKind?: T;

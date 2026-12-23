@@ -4,6 +4,7 @@ import './styles.scss'
 
 import { adminAuthClient } from '@/lib/auth'
 import { Button } from '@payloadcms/ui'
+import { AuthMessage } from '@/components/AuthMessage'
 
 export const AdminLogin = () => {
   const { oauth } = adminAuthClient.signin()
@@ -15,6 +16,7 @@ export const AdminLogin = () => {
 
   return (
     <div className="oauth-container">
+      <AuthMessage />
       <Button type="button" onClick={handleGoogleSignin} className="oauth-btn">
         Signin with Google
       </Button>

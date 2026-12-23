@@ -34,14 +34,14 @@ export const ForgotPasswordTemplate = ({ verificationCode }: Props) => (
         <Section style={buttonContainer}>
           <Button
             style={button}
-            href={`${getClientSideURL()}/auth/restore-password?restore_code=${verificationCode}`}
+            href={`${getClientSideURL()}/auth/restore-password#code=${verificationCode}`}
           >
             Verify
           </Button>
         </Section>
         <Text style={paragraph}>
-          This link only be valid for the next 7 days. If the link does not work, try to reach out
-          to the support team and raise your query:
+          This link will be valid for the next 15 minutes and can only be used once. If the link
+          does not work, try to reach out to the support team and raise your query:
         </Text>
         <Hr style={hr} />
         <Link href="https://authsmith.com" style={reportLink}>
