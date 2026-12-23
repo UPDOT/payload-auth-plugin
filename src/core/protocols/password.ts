@@ -1,4 +1,8 @@
-import { parseCookies, type PayloadRequest } from "payload"
+import {
+  parseCookies,
+  type PayloadRequest,
+  type SanitizedCollectionConfig,
+} from "payload"
 import * as jose from "jose"
 import { v4 as uuid } from "uuid"
 import { APP_COOKIE_SUFFIX } from "../../constants.js"
@@ -19,6 +23,7 @@ import {
 } from "../errors/apiErrors.js"
 import {
   createSessionCookies,
+  getTokenExpiration,
   invalidateOAuthCookies,
   verifySessionCookie,
 } from "../utils/cookies.js"
@@ -33,7 +38,8 @@ const redirectWithSession = async (
   secret: string,
   fields: Record<string, string | number | null>,
   request: PayloadRequest,
-  tokenExpiration?: number,
+  tokenExpiration: number,
+  collectionAuthConfig?: SanitizedCollectionConfig["auth"] | false,
 ) => {
   let cookies = []
 
@@ -43,6 +49,8 @@ const redirectWithSession = async (
       secret,
       fields,
       tokenExpiration,
+      collectionAuthConfig,
+      request.payload.config.serverURL,
     )),
   ]
   cookies = invalidateOAuthCookies(cookies)
@@ -116,11 +124,15 @@ export const PasswordSignin = async (
     return new MissingCollection()
   }
 
-  const sessionID = collectionConfig?.auth.useSessions ? uuid() : null
+  const tokenExpiration = getTokenExpiration(
+    collectionConfig.auth ? collectionConfig.auth.tokenExpiration : undefined,
+  )
+  const sessionID =
+    collectionConfig.auth && collectionConfig.auth.useSessions ? uuid() : null
 
-  if (collectionConfig?.auth.useSessions) {
+  if (collectionConfig.auth && collectionConfig.auth.useSessions) {
     const now = new Date()
-    const tokenExpInMs = collectionConfig.auth.tokenExpiration * 1000
+    const tokenExpInMs = tokenExpiration * 1000
     const expiresAt = new Date(now.getTime() + tokenExpInMs)
     const session = { id: sessionID, createdAt: now, expiresAt }
     if (!userRecord["sessions"]?.length) {
@@ -153,7 +165,8 @@ export const PasswordSignin = async (
     secret,
     signinFields,
     request,
-    useAdmin ? collectionConfig.auth.tokenExpiration : undefined,
+    tokenExpiration,
+    collectionConfig.auth || false,
   )
 }
 
@@ -245,11 +258,15 @@ export const PasswordSignup = async (
   })
 
   if (body.allowAutoSignin) {
-    const sessionID = collectionConfig?.auth?.useSessions ? uuid() : null
+    const tokenExpiration = getTokenExpiration(
+      collectionConfig.auth ? collectionConfig.auth.tokenExpiration : undefined,
+    )
+    const sessionID =
+      collectionConfig.auth && collectionConfig.auth.useSessions ? uuid() : null
 
-    if (collectionConfig?.auth.useSessions) {
+    if (collectionConfig.auth && collectionConfig.auth.useSessions) {
       const now = new Date()
-      const tokenExpInMs = collectionConfig.auth.tokenExpiration * 1000
+      const tokenExpInMs = tokenExpiration * 1000
       const expiresAt = new Date(now.getTime() + tokenExpInMs)
       const session = { id: sessionID, createdAt: now, expiresAt }
       if (!userRecord["sessions"]?.length) {
@@ -282,7 +299,8 @@ export const PasswordSignup = async (
       secret,
       signinFields,
       request,
-      useAdmin ? collectionConfig.auth.tokenExpiration : undefined,
+      tokenExpiration,
+      collectionConfig.auth || false,
     )
   }
 
@@ -455,9 +473,25 @@ export const ResetPassword = async (
     return new UnauthorizedAPIRequest()
   }
 
-  const jwtResponse = await verifySessionCookie(token, secret)
+  const collectionConfig = payload.config.collections.find(
+    (collection) => collection.slug === internal.usersCollectionSlug,
+  )
+  const tokenExpiration = getTokenExpiration(
+    collectionConfig?.auth ? collectionConfig.auth.tokenExpiration : undefined,
+  )
+  let jwtResponse
+  try {
+    jwtResponse = await verifySessionCookie(
+      token,
+      secret,
+      internal.usersCollectionSlug,
+      tokenExpiration,
+    )
+  } catch {
+    return new AuthAPIError("Invalid user session", ErrorKind.NotAuthenticated)
+  }
   if (!jwtResponse.payload) {
-    return new UnauthorizedAPIRequest()
+    return new AuthAPIError("Invalid user session", ErrorKind.NotAuthenticated)
   }
 
   const body =

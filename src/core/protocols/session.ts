@@ -3,12 +3,31 @@ import {
   UnauthorizedAPIRequest,
   UserNotFoundAPIError,
 } from "../errors/apiErrors.js"
-import { createSessionCookies, verifySessionCookie } from "../utils/cookies.js"
+import {
+  createSessionCookies,
+  getTokenExpiration,
+  verifySessionCookie,
+} from "../utils/cookies.js"
 import { ErrorKind, SuccessKind } from "../../types.js"
+
+const invalidSessionResponse = () =>
+  new Response(
+    JSON.stringify({
+      message: "Invalid user session",
+      kind: ErrorKind.NotAuthenticated,
+      data: {},
+      isSuccess: false,
+      isError: true,
+    }),
+    {
+      status: 401,
+    },
+  )
 
 export const SessionRefresh = async (
   cookieName: string,
   request: PayloadRequest,
+  usersCollectionSlug: string,
 ) => {
   const { payload } = request
   const cookies = parseCookies(request.headers)
@@ -17,9 +36,25 @@ export const SessionRefresh = async (
     return new UnauthorizedAPIRequest()
   }
 
-  const jwtResponse = await verifySessionCookie(token, payload.secret)
+  const collectionConfig = payload.config.collections.find(
+    (collection) => collection.slug === usersCollectionSlug,
+  )
+  const tokenExpiration = getTokenExpiration(
+    collectionConfig?.auth ? collectionConfig.auth.tokenExpiration : undefined,
+  )
+  let jwtResponse
+  try {
+    jwtResponse = await verifySessionCookie(
+      token,
+      payload.secret,
+      usersCollectionSlug,
+      tokenExpiration,
+    )
+  } catch {
+    return invalidSessionResponse()
+  }
   if (!jwtResponse.payload) {
-    return new UnauthorizedAPIRequest()
+    return invalidSessionResponse()
   }
   let refreshCookies: string[] = []
   refreshCookies = [
@@ -27,6 +62,9 @@ export const SessionRefresh = async (
       cookieName,
       payload.secret,
       jwtResponse.payload,
+      tokenExpiration,
+      collectionConfig?.auth || false,
+      payload.config.serverURL,
     )),
   ]
 
@@ -76,20 +114,25 @@ export const SessionUser = async (
     )
   }
 
-  const jwtResponse = await verifySessionCookie(token, payload.secret)
-  if (!jwtResponse.payload) {
-    return new Response(
-      JSON.stringify({
-        message: "Invalid user session",
-        kind: ErrorKind.NotAuthenticated,
-        data: {},
-        isSuccess: false,
-        isError: true,
-      }),
-      {
-        status: 401,
-      },
+  const collectionConfig = payload.config.collections.find(
+    (collection) => collection.slug === internal.usersCollectionSlug,
+  )
+  const tokenExpiration = getTokenExpiration(
+    collectionConfig?.auth ? collectionConfig.auth.tokenExpiration : undefined,
+  )
+  let jwtResponse
+  try {
+    jwtResponse = await verifySessionCookie(
+      token,
+      payload.secret,
+      internal.usersCollectionSlug,
+      tokenExpiration,
     )
+  } catch {
+    return invalidSessionResponse()
+  }
+  if (!jwtResponse.payload) {
+    return invalidSessionResponse()
   }
 
   const doc = await request.payload.findByID({

@@ -23,7 +23,11 @@ export function SessionHandlers(
 
   switch (kind) {
     case "refresh":
-      return SessionRefresh(`__${pluginType}-${APP_COOKIE_SUFFIX}`, request)
+      return SessionRefresh(
+        `__${pluginType}-${APP_COOKIE_SUFFIX}`,
+        request,
+        internals.usersCollectionSlug,
+      )
     case "user":
       return SessionUser(
         `__${pluginType}-${APP_COOKIE_SUFFIX}`,
