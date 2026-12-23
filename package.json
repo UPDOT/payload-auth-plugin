@@ -70,13 +70,15 @@
   "scripts": {
     "build": "tsup",
     "format": "bun x prettier --write '**/*.{js,jsx,ts,tsx,json,md,yaml,yml}'",
-    "release": "bun run build && changeset publish"
+    "release": "bun run build && changeset publish",
+    "test": "node --import tsx --test tests/*.test.ts"
   },
   "peerDependencies": {
     "payload": "^3.0.0"
   },
   "devDependencies": {
     "@changesets/cli": "2.27.10",
+    "@payloadcms/db-sqlite": "3.97.0",
     "@tsconfig/node22": "^22.0.0",
     "@tsconfig/strictest": "^2.0.5",
     "@types/bun": "latest",
@@ -85,8 +87,10 @@
     "cross-env": "^7.0.3",
     "git-cliff": "2.7.0",
     "globals": "^15.14.0",
+    "payload": "3.97.0",
     "prettier": "3.4.2",
     "tsup": "8.5.1",
+    "tsx": "4",
     "typescript": "^5.7.3"
   },
   "dependencies": {
