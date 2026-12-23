@@ -8,7 +8,7 @@
   "homepage": "https://github.com/authsmith/payload-auth-plugin",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/authsmith/payload-auth-plugin.git"
+    "url": "git+https://github.com/authsmith/payload-auth-plugin.git"
   },
   "description": "Authentication plugin for Payload CMS",
   "main": "dist/esm/index.js",
@@ -67,6 +67,10 @@
     "src",
     "dist"
   ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "build": "tsup",
     "format": "bun x prettier --write '**/*.{js,jsx,ts,tsx,json,md,yaml,yml}'",
