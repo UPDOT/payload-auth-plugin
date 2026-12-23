@@ -156,7 +156,7 @@ export async function verifySessionCookie(
   return result
 }
 
-export function invalidateOAuthCookies(cookies: string[]) {
+export function invalidateOAuthFlowCookies(cookies: string[]) {
   const expired = "Thu, 01 Jan 1970 00:00:00 GMT"
   cookies.push(
     `__session-oauth-state=; Path=/; HttpOnly; SameSite=Lax; Expires=${expired}`,
@@ -167,6 +167,12 @@ export function invalidateOAuthCookies(cookies: string[]) {
   cookies.push(
     `__session-code-verifier=; Path=/; HttpOnly; SameSite=Lax; Expires=${expired}`,
   )
+  return cookies
+}
+
+export function invalidateOAuthCookies(cookies: string[]) {
+  invalidateOAuthFlowCookies(cookies)
+  const expired = "Thu, 01 Jan 1970 00:00:00 GMT"
   cookies.push(
     `__session-webpk-challenge=; Path=/; HttpOnly; SameSite=Lax; Expires=${expired}`,
   )

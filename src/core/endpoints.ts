@@ -5,6 +5,7 @@ import type {
   PasswordProviderConfig,
 } from "../types.js"
 import { OAuthHandlers } from "./routeHandlers/oauth.js"
+import { withOAuthErrorRedirect } from "./routeHandlers/oauthFailure.js"
 import { PasskeyHandlers } from "./routeHandlers/passkey.js"
 import { PasswordAuthHandlers } from "./routeHandlers/password.js"
 import { SessionHandlers } from "./routeHandlers/session.js"
@@ -77,17 +78,24 @@ export class OAuthEndpointStrategy implements EndpointStrategy {
             request.routeParams?.provider as string
           ] as OAuthProviderConfig
 
-          return OAuthHandlers(
-            pluginType,
-            collections,
-            allowOAuthAutoSignUp,
-            request.payload.secret,
-            useAdmin,
-            request,
-            provider,
-            successRedirectPath,
-            errorRedirectPath,
-          )
+          const run = () =>
+            OAuthHandlers(
+              pluginType,
+              collections,
+              allowOAuthAutoSignUp,
+              request.payload.secret,
+              useAdmin,
+              request,
+              provider,
+              successRedirectPath,
+              errorRedirectPath,
+            )
+
+          const resource = request.routeParams?.resource
+          if (resource === "authorization" || resource === "callback") {
+            return withOAuthErrorRedirect(request, errorRedirectPath, run)
+          }
+          return run()
         },
       },
     ]

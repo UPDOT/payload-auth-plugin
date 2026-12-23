@@ -342,17 +342,35 @@ The redirect is issued as a `302` response from the Payload API endpoint. The `N
 | **Default** | — |
 | **Required** | Yes |
 
-The **path** to redirect the user to when authentication fails (invalid credentials, provider error, user not found when `allowOAuthAutoSignUp` is `false`, etc.).
+The **path** to redirect the browser to when an OAuth authorization or callback fails. This browser-facing redirect applies to the OAuth `authorization` and `callback` routes only; password and session responses keep their existing JSON contracts.
 
 ```ts
 authPlugin({
-  errorRedirectPath: '/auth/signin',
+  errorRedirectPath: '/signin?lang=en',
   // errorRedirectPath: '/admin/login',
   // ...
 })
 ```
 
-Error details are passed to this path as query parameters so your error page can display a human-readable message.
+It must be a path on your own site, starting with a single `/`. If it is missing or invalid, a failed sign-in returns `500` JSON and the server log says why.
+
+On failure the browser receives a `302` with `Location` built from the configured path and `Cache-Control: no-store`. The reserved `error` and `message` query parameters are replaced, while other parameters (including repeated values) and the fragment are preserved:
+
+`/signin?lang=en` → `/signin?lang=en&error=access_denied&message=Sign-in+was+cancelled.`
+
+| `error` | `message` | Cause |
+|---|---|---|
+| `access_denied` | Sign-in was cancelled. | Provider returned `error=access_denied` with a validated state |
+| `flow_expired` | Sign-in expired. Please try again. | Missing or invalid OAuth flow session |
+| `email_missing` | An email address is required. | Provider did not return an email address |
+| `email_unverified` | Verify your email before signing in. | Provider email is not verified |
+| `sign_in_denied` | Sign-in was not allowed. | User not found, sign-in refused, or ambiguous/refused linking |
+| `provider_error` | The provider could not complete sign-in. | Invalid provider response/profile or OAuth library processing error |
+| `sign_in_failed` | Sign-in failed. Please try again. | Any other failure, including network errors and hook failures |
+
+Use the `error` code for translations or custom text. Anyone can craft a link with these parameters, so escape them and don't treat them as proof that a sign-in was attempted. Don't start OAuth automatically on this page, or a failure will loop.
+
+The server log has the exact reason.
 
 ---
 

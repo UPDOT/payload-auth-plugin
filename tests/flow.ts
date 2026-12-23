@@ -1,3 +1,83 @@
+import a from "node:assert/strict"
+
+const expectedOAuthMessages: Record<string, string> = {
+  access_denied: "Sign-in was cancelled.",
+  flow_expired: "Sign-in expired. Please try again.",
+  email_missing: "An email address is required.",
+  email_unverified: "Verify your email before signing in.",
+  sign_in_denied: "Sign-in was not allowed.",
+  provider_error: "The provider could not complete sign-in.",
+  sign_in_failed: "Sign-in failed. Please try again.",
+}
+
+export function assertOAuthFailureCookies(r: Response): void {
+  const cookies = r.headers.getSetCookie()
+  a.equal(cookies.length, 4, `unexpected Set-Cookie headers: ${cookies.join(" | ")}`)
+  const expired = "Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+  const byName = new Map<
+    string,
+    { value: string; attributes: string[] }
+  >()
+  for (const cookie of cookies) {
+    const [pair, ...attributes] = cookie.split(";").map((part) => part.trim())
+    const separator = pair.indexOf("=")
+    a.ok(separator > 0, `malformed cookie: ${cookie}`)
+    byName.set(pair.slice(0, separator), {
+      value: pair.slice(separator + 1),
+      attributes,
+    })
+  }
+  a.deepEqual(
+    [...byName.keys()].sort(),
+    [
+      "__session-code-verifier",
+      "__session-oauth-nonce",
+      "__session-oauth-state",
+      "oauth_scope",
+    ],
+  )
+  for (const name of [
+    "__session-code-verifier",
+    "__session-oauth-nonce",
+    "__session-oauth-state",
+  ]) {
+    const cookie = byName.get(name)!
+    a.equal(cookie.value, "", name)
+    a.equal(cookie.attributes.length, 4, `${name}: ${cookie.attributes.join("; ")}`)
+    a.ok(cookie.attributes.includes("Path=/"), name)
+    a.ok(cookie.attributes.includes("HttpOnly"), name)
+    a.ok(cookie.attributes.includes("SameSite=Lax"), name)
+    a.ok(cookie.attributes.includes(expired), name)
+  }
+  const scope = byName.get("oauth_scope")!
+  a.equal(scope.value, "")
+  a.deepEqual(scope.attributes.slice().sort(), [
+    "Max-Age=0",
+    "Path=/",
+    "SameSite=Lax",
+  ])
+  a.ok(!cookies.some((cookie) => cookie.startsWith("__app-session-token=")))
+  a.ok(!cookies.some((cookie) => cookie.startsWith("custom-token=")))
+  a.ok(!cookies.some((cookie) => cookie.startsWith("__session-webpk-challenge=")))
+}
+
+export function assertOAuthFailure(
+  r: Response,
+  code: string,
+  message: string,
+  path = "/err",
+): void {
+  a.equal(r.status, 302)
+  a.equal(message, expectedOAuthMessages[code])
+  const expected = new URL(`https://app.test${path}`)
+  expected.searchParams.set("error", code)
+  expected.searchParams.set("message", message)
+  a.equal(r.headers.get("location"), expected.href)
+  a.equal(r.headers.get("cache-control"), "no-store")
+  a.equal(r.body, null)
+  assertOAuthFailureCookies(r)
+}
+
 export async function flow(t, f, id, raw, alter = (u: URL) => {}, grant = {}) {
   const mock = t.mock.method(globalThis, "fetch", async (input) => {
     const u = new URL(input.url ?? String(input))
