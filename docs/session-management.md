@@ -35,7 +35,7 @@ Two session modes are supported, controlled by the users collection's `auth.useS
 - **`useSessions: true` (stored sessions)** — each sign-in adds a session record to the user. Session routes reload the user and require the token's `sid` to match a live stored session. Refresh extends that stored session; sign-out revokes only that session; password change and recovery revoke all stored sessions.
 - **`useSessions: false` (stateless tokens)** — the cookie is a signed token with no stored session. Sign-out and password change only clear/update the cookie; already issued tokens stay valid until they expire. Refresh re-signs the current user values with no stored session.
 
-Password sign-in follows the users collection's `auth.maxLoginAttempts` and `auth.lockTime` settings (Payload's defaults are 5 tries and 10 minutes when `auth` is on), and a locked account receives the same reply as a wrong password. Completing password recovery unlocks the account, though recovery does not verify the email address. When `auth.verify` is on, a user is unverified only when `_verified === false`; older rows with no `_verified` value are not blocked. Unverified users cannot sign in with a password, an OAuth provider or an existing session cookie, and refresh does not extend their stored session. Providers that confirm the email address verify OAuth sign-ups at once; other providers need one click on a verification email, so a working email adapter is required for the verification email. Promoting or linking an unverified user also clears their old credentials and sessions.
+Password sign-in follows the users collection's `auth.maxLoginAttempts` and `auth.lockTime` settings (Payload's defaults are 5 tries and 10 minutes when `auth` is on), and a locked account receives the same reply as a wrong password. Completing password recovery unlocks the account, though recovery does not verify the email address. When `auth.verify` is on, the plugin treats a user as unverified only when `_verified === false`; older rows with no `_verified` value are not blocked by the plugin. Payload's own session check still rejects rows without `_verified: true`, so set `_verified: true` for accounts you trust. Unverified users cannot sign in with a password, an OAuth provider or an existing session cookie, and refresh does not extend their stored session. Providers that confirm the email address verify OAuth sign-ups at once; other providers need one click on a verification email, so a working email adapter is required for the verification email. Promoting or linking an unverified user also clears their old credentials and sessions.
 
 Both modes are tested. Session tokens are:
 
@@ -343,7 +343,7 @@ async signout(options?: { returnTo?: string }): Promise<AuthPluginOutput>
 |--------|------|-------------|
 | `returnTo` | `string` | Path to redirect to after the session is cleared. If omitted, the endpoint returns a `200` JSON response with the cookie cleared instead of redirecting. |
 
-> `signout()` must be called from a Client Component. It sets `window.location.href` after the server clears the cookie. Calling it server-side throws `WrongClientUsage`.
+> `signout()` must be called from a Client Component. When `returnTo` is provided, it sets `window.location.href` after the server clears the cookie; without `returnTo`, it returns the result without navigating. Calling it server-side throws `WrongClientUsage`.
 
 **Example:**
 
@@ -451,53 +451,53 @@ Sign-out is also scoped — calling `adminAuthClient.signout()` only clears the 
 ## Session Lifecycle Diagram
 
 ```
-  Browser                           Payload Server
-     │                                   │
-     │  1. User clicks "Sign in"         │
-     │─────────────────────────────────► │
-     │  GET /api/{name}/oauth/authorize  │
-     │                                   │
-     │  2. Redirect → Provider           │
-     │ ◄──────────────────────────────── │
-     │                                   │
-     │  3. User authenticates at provider│
-     │  (Google, GitHub, etc.)           │
-     │                                   │
-     │  4. Provider redirects back       │
-     │─────────────────────────────────► │
-     │  GET /api/{name}/oauth/callback   │
-     │                                   │
-     │  5. Plugin validates tokens       │
-     │     Upserts Account + User docs   │
-     │     Issues session cookie         │
-     │ ◄──────────────────────────────── │
-     │  302 → successRedirectPath        │
-     │  Set-Cookie: <cookieName>=<token>│
-     │                                   │
-     │  6. Browser follows redirect      │
-     │─────────────────────────────────► │
-     │  GET /dashboard (with cookie)     │
-     │                                   │
-     │  7. Read session                  │
-     │─────────────────────────────────► │
-     │  GET /api/{name}/session/user     │
-     │ ◄──────────────────────────────── │
-     │  { isSuccess: true, data: user }  │
-     │                                   │
-     │  8. (Periodic) Refresh            │
-     │─────────────────────────────────► │
-     │  GET /api/{name}/session/refresh  │
-     │ ◄──────────────────────────────── │
-     │  { isSuccess: true }              │
-     │  Set-Cookie: session=<new-token>  │
-     │                                   │
-     │  9. Sign out                      │
-     │─────────────────────────────────► │
-     │  GET /api/{name}/session/signout  │
-     │ ◄──────────────────────────────── │
-     │  302 → returnTo / errorRedirect   │
-     │  Set-Cookie: <cookieName>=; ...  │
-     │                                   │
+  Browser                               Payload Server
+     │                                                  │
+     │  1. User clicks "Sign in"                        │
+     │─────────────────────────────────────────────────► │
+     │  GET /api/{name}/oauth/authorization/{provider}  │
+     │                                                  │
+     │  2. Redirect → Provider                          │
+     │ ◄──────────────────────────────────────────────── │
+     │                                                  │
+     │  3. User authenticates at provider               │
+     │  (Google, GitHub, etc.)                          │
+     │                                                  │
+     │  4. Provider redirects back                      │
+     │─────────────────────────────────────────────────► │
+     │  GET /api/{name}/oauth/callback/{provider}       │
+     │                                                  │
+     │  5. Plugin validates tokens                      │
+     │     Upserts Account + User docs                  │
+     │     Issues session cookie                        │
+     │ ◄──────────────────────────────────────────────── │
+     │  302 → successRedirectPath                       │
+     │  Set-Cookie: <cookieName>=<token>                │
+     │                                                  │
+     │  6. Browser follows redirect                     │
+     │─────────────────────────────────────────────────► │
+     │  GET /dashboard (with cookie)                    │
+     │                                                  │
+     │  7. Read session                                 │
+     │─────────────────────────────────────────────────► │
+     │  GET /api/{name}/session/user                    │
+     │ ◄──────────────────────────────────────────────── │
+     │  { isSuccess: true, data: user }                 │
+     │                                                  │
+     │  8. (Periodic) Refresh                           │
+     │─────────────────────────────────────────────────► │
+     │  GET /api/{name}/session/refresh                 │
+     │ ◄──────────────────────────────────────────────── │
+     │  { isSuccess: true }                             │
+     │  Set-Cookie: session=<new-token>                 │
+     │                                                  │
+     │  9. Sign out                                     │
+     │─────────────────────────────────────────────────► │
+     │  GET /api/{name}/session/signout                 │
+     │ ◄──────────────────────────────────────────────── │
+     │  302 → returnTo (if given)                       │
+     │  Set-Cookie: <cookieName>=; ...                  │
+     │                                                  │
 ```
 
 ---

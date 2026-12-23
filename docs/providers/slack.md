@@ -119,7 +119,7 @@ export function SlackSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/slack
+{baseURL}/api/{name}/oauth/authorization/slack
 ```
 
 After the user authenticates with Slack, they are redirected back to:

@@ -112,7 +112,7 @@ export function DiscordSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/discord
+{baseURL}/api/{name}/oauth/authorization/discord
 ```
 
 After the user authenticates with Discord, they are redirected back to:

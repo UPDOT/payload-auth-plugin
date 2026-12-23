@@ -80,7 +80,7 @@ These fields are appended to the `fields` array you provide:
 | `hashIterations` | `number` | No | Number of hash iterations |
 | `verificationHash` | `text` | No | HMAC hash of the current 43-character recovery token |
 | `verificationTokenExpire` | `number` | No | Unix timestamp when the verification token expires |
-| `verificationKind` | `text` | No | Purpose of the current verification token (e.g. `forgotPassword`) |
+| `verificationKind` | `text` | No | Purpose of the current verification token (`PASSWORD_RESTORE_V2`) |
 | `claims` | `json` | No | OAuth/OIDC claims attached to the user. Stored with sessions off; kept when a provider sends no claims. Readable only by the user it belongs to (admins included) unless you declare your own `claims` field access |
 | `email` | `email` | Yes | Added automatically **only** if you haven't included an `email`-type field in your own `fields` array |
 

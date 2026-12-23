@@ -96,7 +96,7 @@ signin(additionalScope?: string): {
 
 #### `oauth(provider)`
 
-Triggers an OAuth / OIDC sign-in by redirecting the browser to the provider's authorization endpoint via the plugin's OAuth authorize endpoint.
+Triggers an OAuth / OIDC sign-in by redirecting the browser to the provider's authorization endpoint via the plugin's OAuth authorization endpoint.
 
 ```ts
 oauth(provider: OauthProvider): void
@@ -544,7 +544,7 @@ export function UserBadge() {
 
 ### `signout()`
 
-Signs the current user out by ending that stored session and clearing the session cookie, then redirects the browser to the specified `returnTo` path. Other stored sessions for the same user stay valid. With `auth.useSessions: false`, sign-out only clears the cookie and the already issued token stays valid until it expires.
+Signs the current user out by ending that stored session and clearing the session cookie. When `returnTo` is given, it redirects the browser to that path; otherwise it returns the result without redirecting. Other stored sessions for the same user stay valid. With `auth.useSessions: false`, sign-out only clears the cookie and the already issued token stays valid until it expires.
 
 Source: [`src/client/signout.ts`](../src/client/signout.ts)
 
@@ -554,11 +554,11 @@ async signout(options?: { returnTo?: string }): Promise<AuthPluginOutput>
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `options.returnTo` | `string` | No | Path to redirect to after sign-out. Defaults to the plugin's `errorRedirectPath` if omitted. |
+| `options.returnTo` | `string` | No | Path to redirect to after sign-out. If omitted, the server returns `200` JSON with the cookie cleared and the client does not redirect. |
 
 **Throws** `WrongClientUsage` if called in a server-side environment.
 
-Calls `GET /api/{name}/session/signout?returnTo={returnTo}`. On success, sets `window.location.href` to the redirect URL returned by the server.
+Calls `GET /api/{name}/session/signout?returnTo={returnTo}`. When `returnTo` is given, sets `window.location.href` to the redirect URL returned by the server.
 
 **Example:**
 

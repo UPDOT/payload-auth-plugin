@@ -142,7 +142,7 @@ export function MicrosoftSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/msft-entra
+{baseURL}/api/{name}/oauth/authorization/msft-entra
 ```
 
 After the user authenticates via the Microsoft identity platform, they are redirected back to:

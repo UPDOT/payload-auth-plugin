@@ -139,7 +139,7 @@ export function CognitoSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/cognito
+{baseURL}/api/{name}/oauth/authorization/cognito
 ```
 
 After the user authenticates via the Cognito Hosted UI, they are redirected back to:

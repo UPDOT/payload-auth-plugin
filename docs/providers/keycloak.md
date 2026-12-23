@@ -151,7 +151,7 @@ export function KeycloakSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/keycloak
+{baseURL}/api/{name}/oauth/authorization/keycloak
 ```
 
 After the user authenticates via Keycloak, they are redirected back to:

@@ -112,7 +112,7 @@ export function TwitchSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/twitch
+{baseURL}/api/{name}/oauth/authorization/twitch
 ```
 
 After the user authenticates with Twitch, they are redirected back to:

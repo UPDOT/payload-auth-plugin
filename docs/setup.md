@@ -35,14 +35,12 @@ Create a `.env` file at the root of your project and add:
 PAYLOAD_SECRET=
 NEXT_PUBLIC_SERVER_URL=
 
-# payload-auth-plugin
-PAYLOAD_AUTH_SECRET=
 NEXT_PUBLIC_PAYLOAD_AUTH_URL=
 ```
 
 > **Tip:** Run `openssl rand -base64 32` to generate a strong random secret.
 
-`NEXT_PUBLIC_PAYLOAD_AUTH_URL` is the base URL the browser-side `AuthClient` uses to reach your Payload API (e.g. `http://localhost:3000`). For a Next.js project where Payload runs in the same app, this is the same as `NEXT_PUBLIC_SERVER_URL`.
+`NEXT_PUBLIC_PAYLOAD_AUTH_URL` is the base URL `AuthClient` uses to reach your Payload API (e.g. `http://localhost:3000`). In the browser it is optional: `AuthClient` uses the current page origin when it is not set. Set it when the Payload API is on another origin or when you call `AuthClient` on the server. For a Next.js project where Payload runs in the same app, it is normally the same as `NEXT_PUBLIC_SERVER_URL`.
 
 Add provider-specific credentials alongside these (e.g. `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`). See the individual [provider guides](./providers/README.md) for what each provider needs.
 
@@ -130,7 +128,7 @@ export const Accounts: CollectionConfig = withAccountCollection(
 | `name` | `text` | Display name from the provider |
 | `picture` | `text` | Avatar URL from the provider |
 | `user` | `relationship` | Link to the Users collection |
-| `issuerName` | `text` | Provider identifier (e.g. `google`, `github`) |
+| `issuerName` | `text` | The provider's issuer URL (e.g. `https://accounts.google.com`) |
 | `scope` | `text` | Scopes granted by the provider |
 | `sub` | `text` | Provider's unique subject identifier |
 | `access_token` | `text` | OAuth access token |
@@ -240,7 +238,7 @@ new AuthClient(name: string, options?: { payloadBaseURL?: string })
 | Parameter | Description |
 |-----------|-------------|
 | `name` | Must match the `name` option passed to `authPlugin()`. |
-| `options.payloadBaseURL` | Override the Payload API base URL. Defaults to `process.env.NEXT_PUBLIC_PAYLOAD_AUTH_URL`. |
+| `options.payloadBaseURL` | Override the Payload API base URL. Takes precedence over `NEXT_PUBLIC_PAYLOAD_AUTH_URL` and the browser origin. On the server, one of these URLs is required. |
 
 ---
 

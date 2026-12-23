@@ -119,7 +119,7 @@ class AuthClient {
       baseURL: this.baseURL,
     })
   }
-  async signout({ returnTo }: { returnTo?: string | undefined }) {
+  async signout({ returnTo }: { returnTo?: string | undefined } = {}) {
     return await signout({
       name: this.name,
       baseURL: this.baseURL,

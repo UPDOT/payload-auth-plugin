@@ -132,7 +132,7 @@ export function JumpCloudSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/jumpcloud
+{baseURL}/api/{name}/oauth/authorization/jumpcloud
 ```
 
 After the user authenticates via JumpCloud, they are redirected back to:

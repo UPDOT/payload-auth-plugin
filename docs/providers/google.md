@@ -110,7 +110,7 @@ export function GoogleSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/google
+{baseURL}/api/{name}/oauth/authorization/google
 ```
 
 After the user authenticates with Google, they are redirected back to:

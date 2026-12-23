@@ -3,3 +3,5 @@
 # Documentation
 
 Please refer to the [documentation](https://github.com/UPDOT/payload-auth-plugin/tree/main/docs) for installation and usage.
+
+Upgrading from 0.7.x? Read the [0.8.0 migration guide](docs/migration-0.8.md).

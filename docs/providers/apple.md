@@ -159,7 +159,7 @@ export function AppleSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/apple
+{baseURL}/api/{name}/oauth/authorization/apple
 ```
 
 After the user authenticates with Apple, they are redirected back to:

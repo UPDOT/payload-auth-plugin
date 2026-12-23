@@ -184,3 +184,14 @@ test("realm-a navigates; ../x does not", () => {
     setGlobal("document", savedDocument)
   }
 })
+
+test("signout works without arguments", async (t) => {
+  const server = await serve(t)
+  setGlobal("window", { location: { origin: server.origin } })
+  t.after(() => setGlobal("window", undefined))
+  const result = await new AuthClient("app", {
+    payloadBaseURL: server.origin,
+  }).signout()
+  a.equal(result.isSuccess, true)
+  a.deepEqual(server.paths, ["/api/app/session/signout"])
+})

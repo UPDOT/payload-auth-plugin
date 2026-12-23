@@ -142,7 +142,7 @@ export function OktaSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/okta
+{baseURL}/api/{name}/oauth/authorization/okta
 ```
 
 After the user authenticates via Okta, they are redirected back to:

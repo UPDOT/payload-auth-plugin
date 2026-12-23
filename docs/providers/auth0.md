@@ -114,7 +114,7 @@ export function Auth0SignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/auth0
+{baseURL}/api/{name}/oauth/authorization/auth0
 ```
 
 After the user authenticates via Auth0 (and any upstream IdP configured in your Auth0 tenant), they are redirected back to:

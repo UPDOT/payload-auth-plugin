@@ -109,7 +109,7 @@ export function GitHubSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/github
+{baseURL}/api/{name}/oauth/authorization/github
 ```
 
 After the user authenticates with GitHub, they are redirected back to:

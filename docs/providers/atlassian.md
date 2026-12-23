@@ -117,7 +117,7 @@ export function AtlassianSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/atlassian
+{baseURL}/api/{name}/oauth/authorization/atlassian
 ```
 
 After the user authenticates with their Atlassian account, they are redirected back to:

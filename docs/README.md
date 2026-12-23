@@ -29,7 +29,7 @@
 
 The plugin is designed for minimal configuration. Adding a new social login provider, for example, requires only a few lines of code in `payload.config.ts`. The same plugin instance handles **both admin panel authentication and any number of frontend applications**, each isolated by a unique `name`.
 
-> **Requires Payload CMS >= 3.0**
+> **Requires Payload CMS >= 3.90.0**
 
 ---
 
@@ -62,8 +62,8 @@ The plugin relies on two Payload collections:
 
 | Collection | Purpose |
 |------------|---------|
-| **Users** | Stores user records. Managed via [`withUsersCollection`](./collections.md#withUserscollection). |
-| **Accounts** | Stores per-provider account data linked to a User. Managed via [`withAccountCollection`](./collections.md#withAccountcollection). |
+| **Users** | Stores user records. Managed via [`withUsersCollection`](./collections.md#withuserscollection). |
+| **Accounts** | Stores per-provider account data linked to a User. Managed via [`withAccountCollection`](./collections.md#withaccountcollection). |
 
 A single user can own **multiple** accounts (one per provider). Each account belongs to **one** user.
 
@@ -148,6 +148,7 @@ Source: [`package.json` exports field](../package.json)
 | Guide | Description |
 |-------|-------------|
 | [Installation](./installation.md) | How to install the package |
+| [Migration to 0.8.0](./migration-0.8.md) | Upgrade from 0.7.x to 0.8.0 |
 | [Setup](./setup.md) | End-to-end setup walkthrough |
 | [Configuration](./configuration.md) | All `authPlugin()` options explained |
 | [Collections](./collections.md) | `withUsersCollection` and `withAccountCollection` API |

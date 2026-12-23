@@ -117,7 +117,7 @@ export function FacebookSignInButton() {
 Clicking the button redirects the browser to:
 
 ```
-{baseURL}/api/{name}/oauth/authorize/facebook
+{baseURL}/api/{name}/oauth/authorization/facebook
 ```
 
 After the user authenticates with Facebook, they are redirected back to:

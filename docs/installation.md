@@ -52,7 +52,7 @@ bun add payload-auth-plugin
 
 ## Environment Variables
 
-Add the following variables to your `.env` file. They are required by the plugin at runtime.
+Add the following variables to your `.env` file.
 
 ```sh
 # Your Payload CMS secret — used to sign tokens and sessions
@@ -62,11 +62,8 @@ PAYLOAD_SECRET=
 # Used by the plugin to construct OAuth callback URLs
 NEXT_PUBLIC_SERVER_URL=
 
-# Secret used internally by the auth plugin for session signing
-PAYLOAD_AUTH_SECRET=
-
-# The base URL the AuthClient uses to reach your Payload API
-# This must be accessible from the browser for client-side auth flows
+# Base URL for AuthClient. Optional in the browser, where it defaults to the page origin.
+# Set it when AuthClient calls the API from the server or from another origin.
 NEXT_PUBLIC_PAYLOAD_AUTH_URL=
 ```
 
