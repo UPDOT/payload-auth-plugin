@@ -4,6 +4,7 @@ import { generateProviderCustomEmail } from "../../../providers/utils.js"
 import type { OAuth2ProviderConfig } from "../../../types.js"
 import { MissingOrInvalidSession } from "../../errors/consoleErrors.js"
 import { getCallbackURL } from "../../utils/cb.js"
+import { verified } from "./evidence.js"
 import { OAuthAuthentication } from "./oauth_authentication.js"
 
 export async function OAuth2Callback(
@@ -79,10 +80,20 @@ export async function OAuth2Callback(
     token_result.access_token,
   )
   const userInfo = (await userInfoResponse.json()) as Record<string, string>
-  const email = providerConfig.emailDomain ? generateProviderCustomEmail(providerConfig.name.toLowerCase().trim()
+  const hasSyntheticEmail = Boolean(providerConfig.emailDomain)
+  const email = hasSyntheticEmail ? generateProviderCustomEmail(providerConfig.name.toLowerCase().trim()
     .replace(/[^a-z0-9\s-]/g, "")
     .replace(/\s+/g, "-")
-    .replace(/-+/g, "-"), providerConfig.emailDomain) : userInfo.email
+    .replace(/-+/g, "-"), providerConfig.emailDomain!) : userInfo.email
+  const allowVerifiedLink = (
+    providerConfig as OAuth2ProviderConfig & {
+      allowVerifiedLink?: boolean
+    }
+  ).allowVerifiedLink === true
+  const canLink =
+    allowVerifiedLink &&
+    !hasSyntheticEmail &&
+    verified(providerConfig.id, userInfo, email)
   const userData = {
     email,
     name: userInfo.name ?? "",
@@ -98,6 +109,7 @@ export async function OAuth2Callback(
         ? token_result.expires_in
         : undefined,
     claims: {}, // TODO: Take a look how claims work with OAuth2
+    ...(canLink ? { canLink: true } : {}),
   }
 
   return await OAuthAuthentication(

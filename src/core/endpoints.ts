@@ -8,6 +8,10 @@ import { OAuthHandlers } from "./routeHandlers/oauth.js"
 import { PasskeyHandlers } from "./routeHandlers/passkey.js"
 import { PasswordAuthHandlers } from "./routeHandlers/password.js"
 import { SessionHandlers } from "./routeHandlers/session.js"
+
+type OAuthStrategyProvider = OAuthProviderConfig & {
+  allowVerifiedLink: boolean
+}
 /**
  * Base interface for all endpoint strategies. Useful to keep extending for providers with
  * different requirements to interact with
@@ -30,7 +34,21 @@ interface EndpointStrategy {
  * @internal
  */
 export class OAuthEndpointStrategy implements EndpointStrategy {
-  constructor(private providers: Record<string, OAuthProviderConfig>) {}
+  private providers: Record<string, OAuthStrategyProvider>
+
+  constructor(
+    providers: Record<string, OAuthProviderConfig>,
+    allowVerifiedLink = false,
+  ) {
+    const copies: Record<string, OAuthStrategyProvider> = {}
+    for (const [id, provider] of Object.entries(providers)) {
+      copies[id] = {
+        ...provider,
+        allowVerifiedLink: allowVerifiedLink === true,
+      }
+    }
+    this.providers = copies
+  }
 
   createEndpoints({
     pluginType,

@@ -109,6 +109,14 @@ interface PluginOptions {
   allowOAuthAutoSignUp?: boolean | undefined
 
   /**
+   * Allow verified provider emails to link to an existing user account.
+   *
+   * @default false
+   *
+   */
+  allowVerifiedLink?: boolean | undefined
+
+  /**
    * Path to redirect upon successful signin, signups and etc
    *
    * Example: /dashboard or /admin or /profile
@@ -141,6 +149,7 @@ export const authPlugin =
       accountsCollectionSlug,
       providers,
       allowOAuthAutoSignUp,
+      allowVerifiedLink,
       useAdmin,
       successRedirectPath,
       errorRedirectPath,
@@ -175,7 +184,7 @@ export const authPlugin =
     if (Object.keys(oauthProviders).length > 0) {
       endpointsFactory.registerStrategy(
         "oauth",
-        new OAuthEndpointStrategy(oauthProviders),
+        new OAuthEndpointStrategy(oauthProviders, allowVerifiedLink ?? false),
       )
       oauthEndpoints = endpointsFactory.createEndpoints("oauth")
     }

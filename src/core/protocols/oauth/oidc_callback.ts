@@ -9,6 +9,7 @@ import {
 } from "../../errors/apiErrors.js"
 import { MissingOrInvalidSession } from "../../errors/consoleErrors.js"
 import { getCallbackURL } from "../../utils/cb.js"
+import { verifiedOIDC } from "./evidence.js"
 import { OAuthAuthentication } from "./oauth_authentication.js"
 
 export async function OIDCCallback(
@@ -105,7 +106,8 @@ export async function OIDCCallback(
     claims?.sub,
     userInfoResponse,
   )
-  const email = providerConfig.emailDomain && !result.email ? generateProviderCustomEmail(providerConfig.name.toLowerCase().trim()
+  const hasSyntheticEmail = Boolean(providerConfig.emailDomain && !result.email)
+  const email = hasSyntheticEmail && providerConfig.emailDomain ? generateProviderCustomEmail(providerConfig.name.toLowerCase().trim()
     .replace(/[^a-z0-9\s-]/g, "")
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-"), providerConfig.emailDomain) : result.email
@@ -115,9 +117,21 @@ export async function OIDCCallback(
     return new MissingEmailAPIError()
   }
 
-  if (!providerConfig.skip_email_verification && !result.email_verified) {
+  const allowVerifiedLink = (
+    providerConfig as OIDCProviderConfig & {
+      allowVerifiedLink?: boolean
+    }
+  ).allowVerifiedLink === true
+  const oidcVerified = verifiedOIDC(claims, result, email, hasSyntheticEmail)
+
+  if (
+    !providerConfig.skip_email_verification &&
+    !result.email_verified &&
+    !oidcVerified
+  ) {
     return new UnVerifiedAccountAPIError()
   }
+  const canLink = allowVerifiedLink && oidcVerified
 
   const userData = {
     email,
@@ -134,6 +148,7 @@ export async function OIDCCallback(
         ? token_result.expires_in
         : undefined,
     claims,
+    ...(canLink ? { canLink: true } : {}),
   }
 
   return await OAuthAuthentication(
