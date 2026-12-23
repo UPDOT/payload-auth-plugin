@@ -1,4 +1,4 @@
-import { test, a, boot, pair, email, password } from "./h.js"
+import { test, a, boot, pair, email } from "./h.js"
 import { decodeProtectedHeader, decodeJwt } from "jose"
 import { JWT_AUTH_VERSION } from "payload"
 
@@ -9,7 +9,7 @@ test("Payload accepts both session modes", async (t) => {
       plugin: { useAdmin: true },
     })
     const token = pair(
-      await f.signup({ allowAutoSignin: true, userInfo: { password } }),
+      await f.signup({ allowAutoSignin: true }),
       "custom-token",
     ).split("=")[1]
     a.equal(decodeProtectedHeader(token).authVersion, JWT_AUTH_VERSION)

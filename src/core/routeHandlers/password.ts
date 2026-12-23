@@ -44,6 +44,7 @@ export function PasswordAuthHandlers(
         secret,
         successRedirectPath,
         errorRedirectPath,
+        providerConfig,
       )
     case "forgot-password":
       switch (stage) {

@@ -1,8 +1,14 @@
 import { parseCookies, type PayloadRequest } from "payload"
+import * as jose from "jose"
 import { v4 as uuid } from "uuid"
 import { APP_COOKIE_SUFFIX } from "../../constants.js"
-import { SuccessKind } from "../../types.js"
 import {
+  ErrorKind,
+  SuccessKind,
+  type PasswordProviderConfig,
+} from "../../types.js"
+import {
+  AuthAPIError,
   EmailAlreadyExistError,
   InvalidCredentials,
   InvalidRequestBodyError,
@@ -19,6 +25,7 @@ import {
 import { ephemeralCode, verifyEphemeralCode } from "../utils/hash.js"
 import { hashPassword, verifyPassword } from "../utils/password.js"
 import { removeExpiredSessions } from "../utils/session.js"
+import { validateSignupUserInfo } from "../utils/signup.js"
 
 const redirectWithSession = async (
   cookieName: string,
@@ -160,6 +167,7 @@ export const PasswordSignup = async (
   secret: string,
   successRedirectPath: string,
   errorRedirectPath: string,
+  providerConfig: PasswordProviderConfig,
 ) => {
   const body =
     request.json &&
@@ -176,6 +184,32 @@ export const PasswordSignup = async (
 
   const email = body.email.toLowerCase()
   const { payload } = request
+  const collectionConfig = payload.config.collections.find(
+    (collection) => collection.slug === internal.usersCollectionSlug,
+  )
+  if (!collectionConfig) {
+    return new MissingCollection()
+  }
+
+  if (
+    payload.config.admin?.user === internal.usersCollectionSlug &&
+    !providerConfig.allowAdminSignup
+  ) {
+    return new AuthAPIError(
+      "Signup is disabled for the Payload admin user collection. Enable allowAdminSignup on the password provider only with a restricted access policy.",
+      ErrorKind.NotAuthorized,
+    )
+  }
+
+  const profile = validateSignupUserInfo({
+    rawUserInfo: body.userInfo,
+    collectionConfig,
+    providerConfig,
+  })
+  if (!profile.ok) {
+    return new AuthAPIError(profile.message, ErrorKind.BadRequest)
+  }
+
   const { docs } = await payload.find({
     collection: internal.usersCollectionSlug,
     where: {
@@ -194,26 +228,24 @@ export const PasswordSignup = async (
     iterations,
   } = await hashPassword(body.password)
 
+  const createData: Record<string, unknown> = { ...profile.data }
+  if (collectionConfig.auth) {
+    createData.password = jose.base64url.encode(
+      crypto.getRandomValues(new Uint8Array(32)),
+    )
+  }
+  createData.email = email
+  createData.hashedPassword = hashedPassword
+  createData.hashSalt = hashSalt
+  createData.hashIterations = iterations
+
   const userRecord = await payload.create({
     collection: internal.usersCollectionSlug,
-    data: {
-      email,
-      hashedPassword: hashedPassword,
-      hashIterations: iterations,
-      hashSalt,
-      ...body.userInfo,
-    },
+    data: createData,
   })
 
   if (body.allowAutoSignin) {
-    const collectionConfig = payload.config.collections.find(
-      (collection) => collection.slug === internal.usersCollectionSlug,
-    )
-    if (!collectionConfig) {
-      return new MissingCollection()
-    }
-
-    const sessionID = collectionConfig?.auth.useSessions ? uuid() : null
+    const sessionID = collectionConfig?.auth?.useSessions ? uuid() : null
 
     if (collectionConfig?.auth.useSessions) {
       const now = new Date()
