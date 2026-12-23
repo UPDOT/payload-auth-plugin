@@ -34,6 +34,7 @@ test("Missing verifier keeps configured query and ignores request targets", asyn
       "flow_expired",
       "Sign-in expired. Please try again.",
       path,
+      { instance: "app", provider: "github" },
     )
     const location = r.headers.get("location")!
     a.match(location, /^https:\/\/app\.test\/err\?/)
@@ -79,7 +80,10 @@ test("Consent denial uses validated state", async (t) => {
       undefined,
       cookies,
     )
-    assertOAuthFailure(r, "access_denied", "Sign-in was cancelled.")
+    assertOAuthFailure(r, "access_denied", "Sign-in was cancelled.", "/err", {
+      instance: "app",
+      provider: "github",
+    })
     const location = r.headers.get("location")!
     a.doesNotMatch(location, /sensitive-consent-detail/)
     a.doesNotMatch(location, /evil\.test/)
@@ -96,6 +100,8 @@ test("Missing email and rejected token use fixed messages", async (t) => {
     missing,
     "email_missing",
     "An email address is required.",
+    "/err",
+    { instance: "app", provider: "github" },
   )
   a.equal((await f.p.count({ collection: "members" })).totalDocs, 0)
   a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
@@ -116,6 +122,8 @@ test("Missing email and rejected token use fixed messages", async (t) => {
     rejected,
     "provider_error",
     "The provider could not complete sign-in.",
+    "/err",
+    { instance: "app", provider: "github" },
   )
   a.equal((await f.p.count({ collection: "members" })).totalDocs, 0)
   a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
@@ -132,7 +140,13 @@ test("Unknown and unlinkable users are indistinguishable", async (t) => {
   })
   const warn = t.mock.method(f.p.logger, "warn", () => {})
   const unknown = await flow(t, f, "github", { id: 42, email })
-  assertOAuthFailure(unknown, "sign_in_denied", "Sign-in was not allowed.")
+  assertOAuthFailure(
+    unknown,
+    "sign_in_denied",
+    "Sign-in was not allowed.",
+    "/err",
+    { instance: "app", provider: "github" },
+  )
   a.equal((await f.p.count({ collection: "members" })).totalDocs, 0)
   a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
   const firstWarnings = logTextOf(warn)
@@ -143,7 +157,13 @@ test("Unknown and unlinkable users are indistinguishable", async (t) => {
   await f.signup()
   const beforeExisting = warn.mock.calls.length
   const existing = await flow(t, f, "github", { id: 42, email })
-  assertOAuthFailure(existing, "sign_in_denied", "Sign-in was not allowed.")
+  assertOAuthFailure(
+    existing,
+    "sign_in_denied",
+    "Sign-in was not allowed.",
+    "/err",
+    { instance: "app", provider: "github" },
+  )
   a.equal(existing.headers.get("location"), unknown.headers.get("location"))
   a.equal((await f.p.count({ collection: "members" })).totalDocs, 1)
   a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
@@ -190,6 +210,8 @@ test("OIDC authorization discovery failure is logged", async (t) => {
       r,
       "sign_in_failed",
       "Sign-in failed. Please try again.",
+      "/err",
+      { instance: "app", provider: "google" },
     )
     a.equal(r.body, null)
     a.doesNotMatch(r.headers.get("location")!, new RegExp(sentinel))
@@ -230,6 +252,8 @@ test("OIDC unverified email redirects", async (t) => {
     r,
     "email_unverified",
     "Verify your email before signing in.",
+    "/err",
+    { instance: "app", provider: "google" },
   )
   a.equal((await f.p.count({ collection: "members" })).totalDocs, 0)
   a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
@@ -255,6 +279,8 @@ test("Login hook failure rolls back before redirect", async (t) => {
     failed,
     "sign_in_failed",
     "Sign-in failed. Please try again.",
+    "/err",
+    { instance: "app", provider: "github" },
   )
   a.equal(await f.row(), undefined)
   a.equal((await f.p.count({ collection: "members" })).totalDocs, 0)
@@ -300,7 +326,7 @@ test("Bad error path fails closed", async (t) => {
     a.equal(r.headers.get("location"), null, label)
     a.equal(r.headers.get("cache-control"), "no-store", label)
     a.match(r.headers.get("content-type") ?? "", /application\/json/, label)
-    assertOAuthFailureCookies(r)
+    assertOAuthFailureCookies(r, { instance: "app", provider: "github" })
     const body = await r.json()
     a.deepEqual(
       body,

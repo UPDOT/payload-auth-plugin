@@ -1,6 +1,7 @@
 import type { PayloadRequest } from "payload"
 import { parseCookies } from "payload"
 import type { OAuthProviderConfig } from "../../types.js"
+import { flowCookieName } from "../../flowCookie.js"
 import {
   InvalidOAuthAlgorithm,
   InvalidOAuthResource,
@@ -10,8 +11,9 @@ import { OAuth2Authorization } from "../protocols/oauth/oauth2_authorization.js"
 import { OAuth2Callback } from "../protocols/oauth/oauth2_callback.js"
 import { OIDCAuthorization } from "../protocols/oauth/oidc_authorization.js"
 import { OIDCCallback } from "../protocols/oauth/oidc_callback.js"
+import { expireFlowCookies } from "../utils/cookies.js"
 
-export function OAuthHandlers(
+export async function OAuthHandlers(
   pluginType: string,
   collections: {
     usersCollection: string
@@ -33,7 +35,9 @@ export function OAuthHandlers(
 
   const headers = request.headers
   const cookies = parseCookies(headers)
-  const additionalScope = cookies.get("oauth_scope")
+  const additionalScope = cookies.get(
+    flowCookieName(pluginType, provider.id, "scope"),
+  )
 
   switch (resource) {
     case "authorization":
@@ -55,10 +59,11 @@ export function OAuthHandlers(
         default:
           throw new InvalidOAuthAlgorithm()
       }
-    case "callback":
+    case "callback": {
+      let response: Response
       switch (provider.algorithm) {
         case "oidc": {
-          return OIDCCallback(
+          response = await OIDCCallback(
             pluginType,
             request,
             provider,
@@ -70,9 +75,10 @@ export function OAuthHandlers(
             errorRedirectPath,
             additionalScope,
           )
+          break
         }
         case "oauth2": {
-          return OAuth2Callback(
+          response = await OAuth2Callback(
             pluginType,
             request,
             provider,
@@ -84,10 +90,18 @@ export function OAuthHandlers(
             errorRedirectPath,
             additionalScope,
           )
+          break
         }
         default:
           throw new InvalidOAuthAlgorithm()
       }
+      if (response.status === 302) {
+        for (const cookie of expireFlowCookies(pluginType, provider.id)) {
+          response.headers.append("Set-Cookie", cookie)
+        }
+      }
+      return response
+    }
     default:
       throw new InvalidOAuthResource()
   }

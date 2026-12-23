@@ -41,7 +41,7 @@ export class OAuthEndpointStrategy implements EndpointStrategy {
     providers: Record<string, OAuthProviderConfig>,
     allowVerifiedLink = false,
   ) {
-    const copies: Record<string, OAuthStrategyProvider> = {}
+    const copies: Record<string, OAuthStrategyProvider> = Object.create(null)
     for (const [id, provider] of Object.entries(providers)) {
       copies[id] = {
         ...provider,
@@ -76,7 +76,7 @@ export class OAuthEndpointStrategy implements EndpointStrategy {
         handler: (request: PayloadRequest) => {
           const provider = this.providers[
             request.routeParams?.provider as string
-          ] as OAuthProviderConfig
+          ] as OAuthProviderConfig | undefined
 
           const run = () =>
             OAuthHandlers(
@@ -86,14 +86,22 @@ export class OAuthEndpointStrategy implements EndpointStrategy {
               request.payload.secret,
               useAdmin,
               request,
-              provider,
+              provider as OAuthProviderConfig,
               successRedirectPath,
               errorRedirectPath,
             )
 
+          const flow = provider
+            ? { instance: pluginType, provider: provider.id }
+            : undefined
           const resource = request.routeParams?.resource
           if (resource === "authorization" || resource === "callback") {
-            return withOAuthErrorRedirect(request, errorRedirectPath, run)
+            return withOAuthErrorRedirect(
+              request,
+              errorRedirectPath,
+              run,
+              flow,
+            )
           }
           return run()
         },

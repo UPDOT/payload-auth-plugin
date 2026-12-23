@@ -16,7 +16,8 @@ import {
 export function getOAuthProviders(
   providers: ProvidersConfig[],
 ): Record<string, OAuthProviderConfig> {
-  const records: Record<string, OAuthProviderConfig> = {}
+  // No prototype, so a route such as /oauth/callback/constructor finds nothing.
+  const records: Record<string, OAuthProviderConfig> = Object.create(null)
   providers.map((provider: ProvidersConfig) => {
     if (records[provider.id]) {
       throw new ProviderAlreadyExists()

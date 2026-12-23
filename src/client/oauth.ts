@@ -2,6 +2,7 @@
 /// <reference lib="dom.iterable" />
 import Cookies from "js-cookie"
 import { InvalidProvider } from "../core/errors/consoleErrors.js"
+import { flowCookieName } from "../flowCookie.js"
 
 type BaseOptions = {
   name: string
@@ -39,7 +40,11 @@ export const oauth = (options: BaseOptions, provider: OauthProvider): void => {
   }
 
   const additionalScope = options.additionalScope || ""
-  Cookies.set("oauth_scope", additionalScope, { expires: 1 / 288, path: "/" })
+  Cookies.set(
+    flowCookieName(options.name, provider, "scope"),
+    additionalScope,
+    { expires: 1 / 288, path: "/" },
+  )
 
   const baseURL = options.baseURL.replace(/\/+$/, "")
   const oauthURL = `${baseURL}/api/${options.name}/oauth/authorization/${provider}`

@@ -1,7 +1,9 @@
 import * as oauth from "oauth4webapi"
 import type { PayloadRequest } from "payload"
 import type { OIDCProviderConfig } from "../../../types.js"
+import { flowCookieNames } from "../../../flowCookie.js"
 import { getCallbackURL } from "../../utils/cb.js"
+import { createFlowCookie } from "../../utils/cookies.js"
 
 export async function OIDCAuthorization(
   pluginType: string,
@@ -27,8 +29,9 @@ export async function OIDCAuthorization(
     .discoveryRequest(issuer_url, { algorithm })
     .then((response) => oauth.processDiscoveryResponse(issuer_url, response))
 
+  const names = flowCookieNames(pluginType, providerConfig.id)
+  const serverURL = request.payload.config.serverURL
   const cookies: string[] = []
-  const cookieMaxage = new Date(Date.now() + 300 * 1000)
 
   const authorizationURL = new URL(as.authorization_endpoint as string)
   authorizationURL.searchParams.set("client_id", client.client_id)
@@ -55,13 +58,9 @@ export async function OIDCAuthorization(
   if (as.code_challenge_methods_supported?.includes("S256") !== true) {
     const nonce = oauth.generateRandomNonce()
     authorizationURL.searchParams.set("nonce", nonce)
-    cookies.push(
-      `__session-oauth-nonce=${nonce};Path=/;HttpOnly;SameSite=lax;Expires=${cookieMaxage.toUTCString()}`,
-    )
+    cookies.push(createFlowCookie(names.nonce, nonce, serverURL))
   }
-  cookies.push(
-    `__session-code-verifier=${code_verifier};Path=/;HttpOnly;SameSite=lax;Expires=${cookieMaxage.toUTCString()}`,
-  )
+  cookies.push(createFlowCookie(names.verifier, code_verifier, serverURL))
 
   const res = new Response(null, {
     status: 302,

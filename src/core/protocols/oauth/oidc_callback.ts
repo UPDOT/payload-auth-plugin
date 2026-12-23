@@ -8,6 +8,7 @@ import {
   UnVerifiedAccountAPIError
 } from "../../errors/apiErrors.js"
 import { MissingOrInvalidSession } from "../../errors/consoleErrors.js"
+import { flowCookieNames } from "../../../flowCookie.js"
 import { getCallbackURL } from "../../utils/cb.js"
 import { verifiedOIDC } from "./evidence.js"
 import { OAuthAuthentication } from "./oauth_authentication.js"
@@ -28,9 +29,10 @@ export async function OIDCCallback(
   additionalScope?: string,
 ): Promise<Response> {
   const parsedCookies = parseCookies(request.headers)
+  const names = flowCookieNames(pluginType, providerConfig.id)
 
-  const code_verifier = parsedCookies.get("__session-code-verifier")
-  const nonce = parsedCookies.get("__session-oauth-nonce")
+  const code_verifier = parsedCookies.get(names.verifier)
+  const nonce = parsedCookies.get(names.nonce)
 
   if (!code_verifier) {
     throw new MissingOrInvalidSession()

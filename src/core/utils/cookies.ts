@@ -1,8 +1,10 @@
 import * as jwt from "jose"
 import { generateCookie, JWT_AUTH_VERSION } from "payload"
 import type { SanitizedCollectionConfig } from "payload"
+import { flowCookieNames } from "../../flowCookie.js"
 
 const DEFAULT_TOKEN_EXPIRATION = 7200
+const FLOW_COOKIE_MAX_AGE_SECONDS = 300
 
 export const getTokenExpiration = (tokenExpiration: unknown): number =>
   typeof tokenExpiration === "number" &&
@@ -147,27 +149,30 @@ export async function verifySessionCookie(
   return result
 }
 
-export function invalidateOAuthFlowCookies(cookies: string[]) {
-  const expired = "Thu, 01 Jan 1970 00:00:00 GMT"
-  cookies.push(
-    `__session-oauth-state=; Path=/; HttpOnly; SameSite=Lax; Expires=${expired}`,
-  )
-  cookies.push(
-    `__session-oauth-nonce=; Path=/; HttpOnly; SameSite=Lax; Expires=${expired}`,
-  )
-  cookies.push(
-    `__session-code-verifier=; Path=/; HttpOnly; SameSite=Lax; Expires=${expired}`,
-  )
-  return cookies
+export function createFlowCookie(
+  name: string,
+  value: string,
+  serverURL?: string,
+): string {
+  const expires = new Date(
+    Date.now() + FLOW_COOKIE_MAX_AGE_SECONDS * 1000,
+  ).toUTCString()
+  const secure = isSecureServerURL(serverURL) ? "; Secure" : ""
+  return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${FLOW_COOKIE_MAX_AGE_SECONDS}; Expires=${expires}${secure}`
 }
 
-export function invalidateOAuthCookies(cookies: string[]) {
-  invalidateOAuthFlowCookies(cookies)
-  const expired = "Thu, 01 Jan 1970 00:00:00 GMT"
-  cookies.push(
-    `__session-webpk-challenge=; Path=/; HttpOnly; SameSite=Lax; Expires=${expired}`,
-  )
-  return cookies
+export function expireFlowCookies(
+  instance: string,
+  provider: string,
+): string[] {
+  const names = flowCookieNames(instance, provider)
+  const expired = "Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+  return [
+    ...[names.verifier, names.state, names.nonce].map(
+      (name) => `${name}=; Path=/; HttpOnly; SameSite=Lax; ${expired}`,
+    ),
+    `${names.scope}=; Path=/; Max-Age=0; SameSite=Lax`,
+  ]
 }
 
 export const invalidateSessionCookies = (name: string, cookies: string[]) => {

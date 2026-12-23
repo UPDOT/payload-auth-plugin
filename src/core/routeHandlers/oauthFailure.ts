@@ -12,7 +12,12 @@ import {
   InvalidProvider,
   MissingOrInvalidSession,
 } from "../errors/consoleErrors.js"
-import { invalidateOAuthFlowCookies } from "../utils/cookies.js"
+import { expireFlowCookies } from "../utils/cookies.js"
+
+export type OAuthFailureFlow = {
+  instance: string
+  provider: string
+}
 
 export const oauthErrorMessages = {
   access_denied: "Sign-in was cancelled.",
@@ -145,13 +150,15 @@ const logFailure = (
   })
 }
 
-const failureCookies = (): string[] => {
-  const cookies = invalidateOAuthFlowCookies([])
-  cookies.push("oauth_scope=; Path=/; Max-Age=0; SameSite=Lax")
-  return cookies
+const failureCookies = (flow?: OAuthFailureFlow): string[] => {
+  if (!flow) return []
+  return expireFlowCookies(flow.instance, flow.provider)
 }
 
-const buildConfigurationFailure = (code: OAuthErrorCode): Response => {
+const buildConfigurationFailure = (
+  code: OAuthErrorCode,
+  flow?: OAuthFailureFlow,
+): Response => {
   const res = new Response(
     JSON.stringify({
       error: code,
@@ -165,13 +172,16 @@ const buildConfigurationFailure = (code: OAuthErrorCode): Response => {
       },
     },
   )
-  for (const cookie of failureCookies()) {
+  for (const cookie of failureCookies(flow)) {
     res.headers.append("Set-Cookie", cookie)
   }
   return res
 }
 
-const buildRedirectFailure = (url: URL): Response => {
+const buildRedirectFailure = (
+  url: URL,
+  flow?: OAuthFailureFlow,
+): Response => {
   const res = new Response(null, {
     status: 302,
     headers: {
@@ -179,7 +189,7 @@ const buildRedirectFailure = (url: URL): Response => {
       "Cache-Control": "no-store",
     },
   })
-  for (const cookie of failureCookies()) {
+  for (const cookie of failureCookies(flow)) {
     res.headers.append("Set-Cookie", cookie)
   }
   return res
@@ -197,6 +207,7 @@ export async function withOAuthErrorRedirect(
   request: PayloadRequest,
   errorRedirectPath: string,
   run: () => Promise<Response>,
+  flow?: OAuthFailureFlow,
 ): Promise<Response> {
   let result: Response | undefined
   let thrown: unknown
@@ -227,7 +238,7 @@ export async function withOAuthErrorRedirect(
     request.payload.logger.error(
       `[payload-auth-plugin] Cannot redirect after a failed OAuth sign-in (${code}). errorRedirectPath must be a path such as "/signin", and serverURL must be an http(s) URL.`,
     )
-    return buildConfigurationFailure(code)
+    return buildConfigurationFailure(code, flow)
   }
-  return buildRedirectFailure(target)
+  return buildRedirectFailure(target, flow)
 }

@@ -23,7 +23,6 @@ import {
 import {
   createSessionCookies,
   getTokenExpiration,
-  invalidateOAuthCookies,
 } from "../utils/cookies.js"
 import { hashPassword, verifyPassword } from "../utils/password.js"
 import {
@@ -69,7 +68,6 @@ const redirectWithSession = async (
       request.payload.config.serverURL,
     )),
   ]
-  cookies = invalidateOAuthCookies(cookies)
   const successRedirectionURL = new URL(`${request.origin}${path}`)
   const res = new Response(null, {
     status: 302,

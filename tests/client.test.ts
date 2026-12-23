@@ -131,6 +131,13 @@ test("a client created during SSR works once it runs in the browser", async (t) 
   }
 })
 
+test("the client formats the plugin name like the server", async (t) => {
+  const server = await serve(t)
+  const client = new AuthClient("My App", { payloadBaseURL: server.origin })
+  await client.getSession({ headers: {} })
+  a.deepEqual(server.paths, ["/api/my-app/session/user"])
+})
+
 test("realm-a navigates; ../x does not", () => {
   const savedWindow = (globalThis as any).window
   const savedDocument = (globalThis as any).document
@@ -150,7 +157,7 @@ test("realm-a navigates; ../x does not", () => {
       location.href,
       "https://api.example/prefix/api/app/oauth/authorization/realm-a",
     )
-    a.match(doc.cookie, /oauth_scope=profile/)
+    a.match(doc.cookie, /\.scope=profile/)
 
     for (const bad of [
       "",

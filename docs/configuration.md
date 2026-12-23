@@ -90,7 +90,7 @@ authPlugin({
 })
 ```
 
-> **Important:** The first argument you pass to `new AuthClient(name)` must match this plugin's formatted endpoint name (see below). `AuthClient` sends it as supplied, without slug formatting.
+> **Important:** Pass the same name to `new AuthClient(name)`. The client formats it the same way as the plugin (see below).
 
 The `name` must be unique and must not match a collection slug, either as you typed it or in its formatted form. Payload would send the auth routes to that collection and they would return `404`. The plugin throws an error at startup, naming the plugin and collection, instead of starting with broken routes.
 

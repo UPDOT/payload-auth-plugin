@@ -12,6 +12,7 @@ import { register } from "./register.js"
 import { getClientSession, getSession } from "./session.js"
 import { signin } from "./signin.js"
 import { signout } from "./signout.js"
+import { formatSlug } from "../core/utils/slug.js"
 
 const configuredURL = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim().length > 0
@@ -34,14 +35,18 @@ const browserBaseURL = (): string | undefined => {
 }
 
 class AuthClient {
+  private name: string
   constructor(
-    private name: string,
+    name: string,
     private options?:
       | {
           payloadBaseURL?: string | undefined
         }
       | undefined,
-  ) {}
+  ) {
+    // The server registers its routes under the formatted plugin name.
+    this.name = formatSlug(name)
+  }
 
   // Resolved on use, not in the constructor: frameworks such as Next.js also
   // load client modules on the server, where there is no browser origin yet.

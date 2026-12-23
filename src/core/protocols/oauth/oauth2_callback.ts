@@ -7,6 +7,7 @@ import {
   InvalidAPIRequest,
 } from "../../errors/apiErrors.js"
 import { MissingOrInvalidSession } from "../../errors/consoleErrors.js"
+import { flowCookieNames } from "../../../flowCookie.js"
 import { getCallbackURL } from "../../utils/cb.js"
 import { verified } from "./evidence.js"
 import { OAuthAuthentication } from "./oauth_authentication.js"
@@ -37,11 +38,12 @@ export async function OAuth2Callback(
   additionalScope?: string,
 ): Promise<Response> {
   const parsedCookies = parseCookies(request.headers)
+  const names = flowCookieNames(pluginType, providerConfig.id)
 
-  const code_verifier = parsedCookies.get("__session-code-verifier")
-  const state = parsedCookies.get("__session-oauth-state")
+  const code_verifier = parsedCookies.get(names.verifier)
+  const state = parsedCookies.get(names.state)
 
-  if (!code_verifier) {
+  if (!code_verifier || !state) {
     throw new MissingOrInvalidSession()
   }
 
@@ -64,6 +66,11 @@ export async function OAuth2Callback(
     providerConfig.id,
   )
   const as = authorization_server
+
+  const returnedStates = current_url.searchParams.getAll("state")
+  if (returnedStates.length !== 1 || returnedStates[0] !== state) {
+    throw new MissingOrInvalidSession()
+  }
 
   const params = oauth.validateAuthResponse(as, client, current_url, state)
 
