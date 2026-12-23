@@ -28,7 +28,6 @@ import {
   invalidateOAuthCookies,
   verifySessionCookie,
 } from "../utils/cookies.js"
-import { verifyEphemeralCode } from "../utils/hash.js"
 import { hashPassword, verifyPassword } from "../utils/password.js"
 import {
   RECOVERY_COOLDOWN_SECONDS,
@@ -36,6 +35,7 @@ import {
   RECOVERY_TTL_SECONDS,
   digest,
   generateRecoveryCode,
+  isCanonicalRecoveryCode,
   replace,
 } from "../utils/recovery.js"
 import { removeExpiredSessions } from "../utils/session.js"
@@ -442,51 +442,70 @@ export const ForgotPasswordVerify = async (
   if (!body?.password || !body.code) {
     return new InvalidRequestBodyError()
   }
+  if (!isCanonicalRecoveryCode(body.code)) {
+    return new MissingOrInvalidVerification()
+  }
+
+  const now = Math.floor(Date.now() / 1000)
+  const hash = digest(payload.secret, internal.usersCollectionSlug, body.code)
   const { docs } = await payload.find({
     collection: internal.usersCollectionSlug,
     where: {
-      verificationCode: { equals: body.code },
+      and: [
+        { verificationHash: { equals: hash } },
+        { verificationKind: { equals: RECOVERY_KIND } },
+        { verificationTokenExpire: { greater_than: now } },
+      ],
     },
+    limit: 2,
+    depth: 0,
+    showHiddenFields: true,
+    overrideAccess: true,
   })
 
-  const currentDate = Date.now()
   if (
-    docs.length === 0 ||
-    docs[0].verificationCode !== body.code ||
-    !docs[0].verificationHash ||
-    Math.floor(currentDate / 1000) > docs[0].verificationTokenExpire ||
-    docs[0].verificationKind !== "PASSWORD_RESTORE"
+    docs.length !== 1 ||
+    docs[0].verificationHash !== hash ||
+    docs[0].verificationKind !== RECOVERY_KIND ||
+    typeof docs[0].verificationTokenExpire !== "number" ||
+    docs[0].verificationTokenExpire <= now
   ) {
     return new MissingOrInvalidVerification()
   }
 
-  const { verificationHash: hash, id: userId } = docs[0]
-
-  const isVerified = await verifyEphemeralCode(body.code, hash, payload.secret)
-
-  if (!isVerified) {
-    return new MissingOrInvalidVerification()
-  }
-
+  const user = docs[0]
   const {
     hash: hashedPassword,
     salt: hashSalt,
     iterations,
   } = await hashPassword(body.password)
 
-  await payload.update({
-    collection: internal.usersCollectionSlug,
-    id: userId,
-    data: {
+  const updated = await replace(
+    request,
+    internal.usersCollectionSlug,
+    {
+      and: [
+        { id: { equals: user.id } },
+        { verificationHash: { equals: hash } },
+        { verificationKind: { equals: RECOVERY_KIND } },
+        { verificationTokenExpire: { greater_than: now } },
+      ],
+    },
+    {
       hashedPassword,
       hashSalt,
       hashIterations: iterations,
       verificationHash: null,
-      verificationCode: null,
-      verificationTokenExpire: null,
       verificationKind: null,
+      verificationTokenExpire: null,
+      // Leave verificationCode alone: it is unique, and a MongoDB sparse
+      // index still rejects a second explicit null.
     },
-  })
+  )
+
+  if (!updated) {
+    return new MissingOrInvalidVerification()
+  }
 
   const res = new Response(
     JSON.stringify({

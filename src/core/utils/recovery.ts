@@ -8,6 +8,11 @@ export const RECOVERY_COOLDOWN_SECONDS = 60
 export const generateRecoveryCode = (): string =>
   randomBytes(32).toString("base64url")
 
+export const isCanonicalRecoveryCode = (code: unknown): code is string =>
+  typeof code === "string" &&
+  /^[A-Za-z0-9_-]{43}$/.test(code) &&
+  Buffer.from(code, "base64url").toString("base64url") === code
+
 export const digest = (secret: string, slug: string, code: string): string =>
   createHmac("sha256", secret)
     .update(JSON.stringify(["restore-v2", slug, code]))
