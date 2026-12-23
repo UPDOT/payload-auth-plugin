@@ -8,7 +8,10 @@ import {
   type TypeWithID,
 } from "payload"
 import {
+  AuthenticationFailed,
+  InvalidAPIRequest,
   MissingCollection,
+  MissingEmailAPIError,
   UserNotFoundAPIError,
 } from "../../errors/apiErrors.js"
 import { APP_COOKIE_SUFFIX } from "../../../constants.js"
@@ -20,6 +23,23 @@ import {
 } from "../../utils/cookies.js"
 import { removeExpiredSessions } from "../../utils/session.js"
 import { runInTransaction } from "../../utils/transaction.js"
+
+const isBlankIdentifier = (value: unknown): boolean =>
+  (typeof value !== "string" && typeof value !== "number") ||
+  String(value).trim() === ""
+
+const getOwnerId = (user: unknown): string | number | null => {
+  if (typeof user === "string") {
+    return user.trim() === "" ? null : user
+  }
+  if (typeof user === "number") {
+    return Number.isFinite(user) ? user : null
+  }
+  if (user && typeof user === "object" && !Array.isArray(user)) {
+    return getOwnerId((user as { id?: unknown }).id)
+  }
+  return null
+}
 
 async function _createUser({
   email,
@@ -38,7 +58,7 @@ async function _createUser({
   allowOAuthAutoSignUp: boolean
 }) {
   const { payload } = request
-  let userRecord = await payload.db.findOne({
+  const existingUsers = (await payload.db.find({
     collection: collections.usersCollection,
     where: {
       email: {
@@ -46,29 +66,34 @@ async function _createUser({
       },
     },
     req: request,
-  })
-  if (!userRecord && allowOAuthAutoSignUp) {
-    const data: Record<string, unknown> = {
-      email,
-      name,
-    }
-    const hasAuthEnabled = Boolean(
-      payload.collections[collections.usersCollection].config.auth,
-    )
-    if (hasAuthEnabled) {
-      data.password = jose.base64url.encode(
-        crypto.getRandomValues(new Uint8Array(16)),
-      )
-    }
-    userRecord = await payload.create({
-      collection: collections.usersCollection,
-      data,
-      req: request,
-      overrideAccess: true,
-    })
+  })) as { docs: (JsonObject & TypeWithID)[] }
+
+  // Existing accounts must match by issuer and sub; an email-only hit is denied.
+  if (existingUsers.docs && existingUsers.docs.length > 0) {
+    return null
+  }
+  if (!allowOAuthAutoSignUp) {
+    return null
   }
 
-  return userRecord
+  const data: Record<string, unknown> = {
+    email,
+    name,
+  }
+  const hasAuthEnabled = Boolean(
+    payload.collections[collections.usersCollection].config.auth,
+  )
+  if (hasAuthEnabled) {
+    data.password = jose.base64url.encode(
+      crypto.getRandomValues(new Uint8Array(16)),
+    )
+  }
+  return await payload.create({
+    collection: collections.usersCollection,
+    data,
+    req: request,
+    overrideAccess: true,
+  })
 }
 export async function OAuthAuthentication(
   pluginType: string,
@@ -109,32 +134,48 @@ export async function OAuthAuthentication(
   } = account
   const { payload } = request
   const outcome = await runInTransaction(request, async () => {
+    if (isBlankIdentifier(issuer) || isBlankIdentifier(sub)) {
+      throw new InvalidAPIRequest()
+    }
     let userRecord: (JsonObject & TypeWithID) | null = null
     const accountRecords = (await payload.db.find({
       collection: collections.accountsCollection,
       where: {
-        sub: { equals: sub },
+        and: [
+          { issuerName: { equals: issuer } },
+          { sub: { equals: sub } },
+        ],
       },
       req: request,
     })) as { docs: (JsonObject & TypeWithID)[] }
-    if (accountRecords.docs && accountRecords.docs.length === 1) {
-      if (accountRecords.docs[0].user) {
-        userRecord = await payload.db.findOne({
-          collection: collections.usersCollection,
-          where: {
-            id: { equals: accountRecords.docs[0].user },
-          },
-          req: request,
-        })
+    const accounts = accountRecords.docs ?? []
+    if (accounts.length > 1) {
+      throw new AuthenticationFailed()
+    }
+    if (accounts.length === 1) {
+      const accountRecord = accounts[0]
+      const ownerId = getOwnerId(accountRecord.user)
+      if (ownerId === null) {
+        throw new AuthenticationFailed()
       }
+      const owner = await payload.db.findOne({
+        collection: collections.usersCollection,
+        where: {
+          id: { equals: ownerId },
+        },
+        req: request,
+      })
+      if (!owner) {
+        throw new AuthenticationFailed()
+      }
+      userRecord = owner
       await payload.db.updateOne({
         collection: collections.accountsCollection,
-        id: accountRecords.docs[0].id,
+        id: accountRecord.id,
         data: {
           scope,
           name: name,
           picture: picture,
-          issuerName: issuer,
           access_token,
           refresh_token,
           expires_in,
@@ -142,8 +183,13 @@ export async function OAuthAuthentication(
         req: request,
       })
     } else {
+      const normalizedEmail =
+        typeof _email === "string" ? _email.toLowerCase() : ""
+      if (normalizedEmail.trim() === "") {
+        throw new MissingEmailAPIError()
+      }
       userRecord = await _createUser({
-        email: _email.toLowerCase(),
+        email: normalizedEmail,
         name,
         request,
         collections,
@@ -214,9 +260,14 @@ export async function OAuthAuthentication(
       },
       req: request,
     })
+    const storedEmailValue = (claimUser as { email?: unknown } | null)?.email
+    const storedEmail =
+      typeof storedEmailValue === "string" && storedEmailValue.trim() !== ""
+        ? storedEmailValue
+        : _email.toLowerCase()
     const fieldsToSign = getFieldsToSign({
       user: claimUser as TypedUser,
-      email: _email.toLowerCase(),
+      email: storedEmail,
       sid: sessionID ?? undefined,
       collectionConfig,
     })
