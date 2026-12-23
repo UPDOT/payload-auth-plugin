@@ -135,6 +135,7 @@ export async function OIDCCallback(
     return new UnVerifiedAccountAPIError()
   }
   const canLink = allowVerifiedLink && oidcVerified
+  const verifiedEmail = oidcVerified && !hasSyntheticEmail ? email : undefined
 
   const userData = {
     email,
@@ -152,6 +153,8 @@ export async function OIDCCallback(
         : undefined,
     ...(Object.keys(claims).length > 0 ? { claims } : {}),
     ...(canLink ? { canLink: true } : {}),
+    ...(verifiedEmail ? { verifiedEmail } : {}),
+    ...(hasSyntheticEmail ? { syntheticEmail: true } : {}),
   }
 
   return await OAuthAuthentication(

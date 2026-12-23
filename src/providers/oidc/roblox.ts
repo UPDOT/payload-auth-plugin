@@ -5,7 +5,6 @@ import type {
   OAuthBaseProviderConfig,
   OIDCProviderConfig,
 } from "../../types.js";
-import { encodeString } from "../utils.js";
 
 
 interface RobloxAuthConfig extends OAuthBaseProviderConfig {
@@ -53,9 +52,6 @@ function RobloxAuthProvider(config: RobloxAuthConfig): OIDCProviderConfig {
     throw new InvalidDomain()
   }
 
-  const stateCode = encodeString(config.client_id).toString()
-
-
   return {
     ...restConfig,
     id: "roblox",
@@ -64,9 +60,6 @@ function RobloxAuthProvider(config: RobloxAuthConfig): OIDCProviderConfig {
     name: "Roblox",
     algorithm: "oidc",
     kind: "oauth",
-    params: {
-      state: `state-${stateCode}`,
-    },
     profile: (profile): AccountInfo => {
       return {
         sub: profile.sub as string,

@@ -42,6 +42,7 @@ import {
 import {
   addSession,
   clearSessions,
+  isUnverifiedAccount,
   liveSession,
 } from "../utils/session.js"
 import { runInTransaction } from "../utils/transaction.js"
@@ -140,7 +141,7 @@ const awaitsVerification = async (
     where: { id: { equals: id } },
     req: request,
   })
-  return user?._verified === false
+  return isUnverifiedAccount(user)
 }
 
 export const PasswordSignin = async (

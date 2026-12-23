@@ -217,7 +217,25 @@ An existing email with no matching provider account is refused by default. Set `
 | Auth0, JumpCloud, Twitch | `email_verified: true` on the raw provider response, with matching email |
 | GitHub, Facebook, Atlassian, Apple OAuth2 | Never supply verification; cannot link by email even when `allowVerifiedLink` is on |
 
-Linking an unverified local user clears password credentials, recovery state, Payload native reset fields and stored sessions. Verified local users (`auth.verify` with `_verified`) keep plugin credentials but still lose reset fields and stored sessions. Linking requires a database adapter with transaction support and fails closed otherwise. With `auth.useSessions: false`, tokens issued before linking stay valid until they expire. See [Configuration — allowVerifiedLink](../configuration.md#allowverifiedlink).
+Linking an unverified local user clears password credentials, recovery state, Payload native reset fields and stored sessions. Verified local users (`auth.verify` with `_verified`) keep plugin credentials but still lose reset fields and stored sessions. When `auth.verify` is on, a successful link also sets `_verified: true` and clears `_verificationToken`. Linking requires a database adapter with transaction support and fails closed otherwise. With `auth.useSessions: false`, tokens issued before linking stay valid until they expire. See [Configuration — allowVerifiedLink](../configuration.md#allowverifiedlink).
+
+## Email Verification with OAuth
+
+If the users collection has Payload's `auth.verify` turned on, it applies to OAuth sign-ins too.
+
+| Provider | New users |
+|----------|-----------|
+| OIDC providers that send `email_verified: true`, such as Google | Verified at once, no email |
+| Discord, Auth0, JumpCloud, Twitch, when they report the address as verified | Verified at once, no email |
+| GitHub, Facebook, Atlassian, Apple OAuth2 and your own OAuth 2.0 providers | Must click the link in one verification email, then sign in again |
+| Providers with `emailDomain` that generate an address | Cannot sign up: nobody can confirm a generated address |
+
+- **Set up an email adapter.** Without one, users who need the email can never sign in.
+- **Payload's default link opens the admin panel.** For a frontend app, set `auth.verify.generateEmailHTML` and link to your own page that calls Payload's verify endpoint.
+- **While waiting,** the user returns to `errorRedirectPath` with `error=email_unverified`. Signing in again sends the email again, at most once every 5 minutes.
+- **Clicking the link approves the provider account** that signed up with the address. Say so in your email, so that people ignore a link they did not ask for.
+- **Existing users marked `_verified: false`** become verified when their linked provider confirms the address on their account. Their old password, reset links and sessions stop working, because someone else may have created the account with that address.
+- **Users created before you turned on `auth.verify`** have no `_verified` value. The plugin does not block them, but Payload's own session check does, so set `_verified: true` for the accounts you trust.
 
 ---
 

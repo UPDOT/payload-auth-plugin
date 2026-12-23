@@ -12,6 +12,7 @@ import {
   InvalidAPIRequest,
   MissingCollection,
   MissingEmailAPIError,
+  UnVerifiedAccountAPIError,
   UserNotFoundAPIError,
 } from "../../errors/apiErrors.js"
 import { APP_COOKIE_SUFFIX } from "../../../constants.js"
@@ -20,12 +21,20 @@ import {
   createAuthCookie,
   getTokenExpiration,
 } from "../../utils/cookies.js"
-import { addSession } from "../../utils/session.js"
+import {
+  addSession,
+  isUnverifiedAccount,
+} from "../../utils/session.js"
 import { runInTransaction } from "../../utils/transaction.js"
 import {
   findNormalizedEmailMatches,
   linkVerifiedLocalAccount,
 } from "./link.js"
+import {
+  normalizeVerificationEmail,
+  promoteUnverifiedOwner,
+  resendVerificationEmail,
+} from "./verification.js"
 
 const isBlankIdentifier = (value: unknown): boolean =>
   (typeof value !== "string" && typeof value !== "number") ||
@@ -63,6 +72,7 @@ async function _createUser({
   collections,
   request,
   allowOAuthAutoSignUp,
+  verified = false,
 }: {
   email: string
   name: string
@@ -72,6 +82,7 @@ async function _createUser({
   }
   request: PayloadRequest
   allowOAuthAutoSignUp: boolean
+  verified?: boolean
 }) {
   const { payload } = request
   const existingUsers = (await payload.db.find({
@@ -107,13 +118,47 @@ async function _createUser({
       crypto.getRandomValues(new Uint8Array(16)),
     )
   }
-  return await payload.create({
+  if (verified) {
+    data._verified = true
+  }
+  const created = await payload.create({
     collection: collections.usersCollection,
     data,
     req: request,
     overrideAccess: true,
+    ...(verified ? { disableVerificationEmail: true } : {}),
   })
+  if (!verified) {
+    return created
+  }
+
+  // Payload's create always writes a fresh _verificationToken when verify is
+  // enabled, even for an already verified row. Clear it explicitly.
+  await payload.update({
+    collection: collections.usersCollection,
+    id: created.id,
+    data: { _verificationToken: null },
+    req: request,
+    overrideAccess: true,
+    depth: 0,
+  })
+  const reloaded = (await payload.db.findOne({
+    collection: collections.usersCollection,
+    where: { id: { equals: created.id } },
+    req: request,
+  })) as (JsonObject & TypeWithID) | null
+  const storedEmail = normalizeVerificationEmail(reloaded?.email)
+  if (
+    !reloaded ||
+    storedEmail === null ||
+    storedEmail !== email ||
+    reloaded._verified !== true
+  ) {
+    throw new AuthenticationFailed()
+  }
+  return reloaded
 }
+
 export async function OAuthAuthentication(
   pluginType: string,
   collections: {
@@ -138,6 +183,8 @@ export async function OAuthAuthentication(
     expires_in?: number
     claims?: Record<string, unknown> | undefined
     canLink?: boolean | undefined
+    verifiedEmail?: string | undefined
+    syntheticEmail?: boolean | undefined
   },
 ): Promise<Response> {
   const {
@@ -152,6 +199,27 @@ export async function OAuthAuthentication(
     claims,
   } = account
   const { payload } = request
+  const collectionConfig = payload.config.collections.find(
+    (collection) => collection.slug === collections.usersCollection,
+  )
+  if (!collectionConfig) {
+    throw new MissingCollection()
+  }
+  const verifyEnabled = Boolean(
+    collectionConfig.auth && collectionConfig.auth.verify,
+  )
+  const evidenceEmail =
+    typeof account.verifiedEmail === "string"
+      ? normalizeVerificationEmail(account.verifiedEmail)
+      : null
+  const syntheticEmail = account.syntheticEmail === true
+
+  // Returned, not thrown, so that a pending sign-up is committed.
+  const unverifiedOutcome = (blockedOwner?: JsonObject & TypeWithID) => ({
+    kind: "unverified" as const,
+    blockedOwner,
+  })
+
   const outcome = await runInTransaction(request, async () => {
     const sub = normalizeSubject(account.sub)
     if (isBlankIdentifier(issuer) || sub === null) {
@@ -178,15 +246,44 @@ export async function OAuthAuthentication(
       if (ownerId === null) {
         throw new AuthenticationFailed()
       }
-      const owner = await payload.db.findOne({
+      let owner = (await payload.db.findOne({
         collection: collections.usersCollection,
         where: {
           id: { equals: ownerId },
         },
         req: request,
-      })
+      })) as (JsonObject & TypeWithID) | null
       if (!owner) {
         throw new AuthenticationFailed()
+      }
+      if (verifyEnabled) {
+        const storedEmail = normalizeVerificationEmail(owner.email)
+        const evidenceMatchesOwner =
+          evidenceEmail !== null &&
+          storedEmail !== null &&
+          storedEmail === evidenceEmail
+        if (isUnverifiedAccount(owner)) {
+          if (!evidenceMatchesOwner) return unverifiedOutcome(owner)
+          owner = await promoteUnverifiedOwner({
+            request,
+            collectionConfig,
+            usersCollection: collections.usersCollection,
+            accountsCollection: collections.accountsCollection,
+            owner,
+            currentAccountId: accountRecord.id,
+            evidenceEmail: evidenceEmail as string,
+          })
+        } else if (owner._verified !== true && evidenceMatchesOwner) {
+          // The row is older than `auth.verify`. It was never blocked, so its
+          // password and sessions stay valid.
+          await payload.db.updateOne({
+            collection: collections.usersCollection,
+            id: owner.id,
+            data: { _verified: true },
+            req: request,
+            returning: false,
+          })
+        }
       }
       userRecord = owner
       await payload.db.updateOne({
@@ -240,12 +337,21 @@ export async function OAuthAuthentication(
           userRecord = null
         }
       } else {
+        if (verifyEnabled && syntheticEmail) {
+          payload.logger.warn(
+            "[payload-auth-plugin] OAuth sign-up refused because the provider's emailDomain setting generates the address and a generated address can never be verified. Disable auth.verify, pre-create the user, or use a provider with real email addresses.",
+          )
+          throw new UnVerifiedAccountAPIError()
+        }
+        const verified = verifyEnabled && evidenceEmail !== null
+        const pending = verifyEnabled && !verified
         userRecord = await _createUser({
           email: normalizedEmail,
           name: name ?? "",
           request,
           collections,
           allowOAuthAutoSignUp,
+          verified,
         })
         if (userRecord) {
           await payload.db.create({
@@ -255,26 +361,19 @@ export async function OAuthAuthentication(
               name: name ?? "",
               picture: picture ?? "",
               issuerName: issuer,
-              access_token,
-              refresh_token,
-              expires_in,
+              // Keep no provider tokens until the address is confirmed.
+              ...(pending ? {} : { access_token, refresh_token, expires_in }),
               sub,
               user: userRecord.id,
             },
             req: request,
           })
+          if (pending) return unverifiedOutcome()
         }
       }
     }
     if (!userRecord) {
       throw new UserNotFoundAPIError()
-    }
-
-    const collectionConfig = payload.config.collections.find(
-      (collection) => collection.slug === collections.usersCollection,
-    )
-    if (!collectionConfig) {
-      throw new MissingCollection()
     }
 
     const tokenExpiration = getTokenExpiration(
@@ -382,32 +481,29 @@ export async function OAuthAuthentication(
       token,
       user: userRecord,
     }
-
-    // const args: Arguments<any> = {
-    //   collection: payload.collections[collections.usersCollection],
-    //   data: {
-    //     email: _email.toLowerCase(),
-    //     password: userRecord?.password,
-    //     // username: userRecord?.username,
-    //   },
-    //   depth: 0,
-    //   req: isolateObjectProperty(request, 'transactionID'),
-    // }
-    // result = await buildAfterOperation({
-    //   args,
-    //   collection: collectionConfig,
-    //   operation: 'login',
-    //   result,
-    // })
-
-    return { collectionConfig, result }
+    return {
+      kind: "session" as const,
+      collectionConfig,
+      result,
+    }
   }).catch((error: unknown) => {
     // API errors are thrown to roll back, but callers expect them as responses.
     if (error instanceof Response) return error
     throw error
   })
   if (outcome instanceof Response) return outcome
-  const { collectionConfig, result } = outcome
+  if (outcome.kind === "unverified") {
+    // After the transaction, so a slow mail server does not hold it open.
+    if (outcome.blockedOwner) {
+      await resendVerificationEmail({
+        request,
+        collectionConfig,
+        owner: outcome.blockedOwner,
+      })
+    }
+    return new UnVerifiedAccountAPIError()
+  }
+  const { result } = outcome
 
   const successRedirectionURL = new URL(
     `${payload.config.serverURL}${successRedirectPath}`,

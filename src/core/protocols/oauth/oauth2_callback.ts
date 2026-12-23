@@ -111,9 +111,13 @@ export async function OAuth2Callback(
       return new InvalidAPIRequest()
     }
     userInfo = body as Record<string, unknown>
-    mapped = providerConfig.profile(
-      userInfo as Record<string, string | number | boolean | object>,
-    )
+    // The provider profile callback may mutate what it receives; evidence must
+    // be read from the untouched response, so pass it a copy.
+    const profileInput = JSON.parse(JSON.stringify(userInfo)) as Record<
+      string,
+      string | number | boolean | object
+    >
+    mapped = providerConfig.profile(profileInput)
     if (!mapped || typeof mapped !== "object" || Array.isArray(mapped)) {
       return new InvalidAPIRequest()
     }
@@ -129,15 +133,14 @@ export async function OAuth2Callback(
     .replace(/[^a-z0-9\s-]/g, "")
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-"), providerConfig.emailDomain!) : typeof mapped.email === "string" ? mapped.email : ""
+  const hasVerifiedEmail =
+    !hasSyntheticEmail && verified(providerConfig.id, userInfo, email)
   const allowVerifiedLink = (
     providerConfig as OAuth2ProviderConfig & {
       allowVerifiedLink?: boolean
     }
   ).allowVerifiedLink === true
-  const canLink =
-    allowVerifiedLink &&
-    !hasSyntheticEmail &&
-    verified(providerConfig.id, userInfo, email)
+  const canLink = allowVerifiedLink && hasVerifiedEmail
   const userData = {
     email,
     name: typeof mapped.name === "string" ? mapped.name : "",
@@ -153,6 +156,8 @@ export async function OAuth2Callback(
         ? token_result.expires_in
         : undefined,
     ...(canLink ? { canLink: true } : {}),
+    ...(hasVerifiedEmail ? { verifiedEmail: email } : {}),
+    ...(hasSyntheticEmail ? { syntheticEmail: true } : {}),
   }
 
   return await OAuthAuthentication(

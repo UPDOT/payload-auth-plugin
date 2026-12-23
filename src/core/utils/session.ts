@@ -7,6 +7,17 @@ import { v4 as uuid } from "uuid"
 import { UserSession } from "../../types.js"
 import { getTokenExpiration, verifySessionCookie } from "./cookies.js"
 
+/**
+ * Payload's own login treats only an explicit false as unverified. Older rows
+ * without `_verified` remain usable when `auth.verify` is turned on.
+ */
+export const isUnverifiedAccount = (user: unknown): boolean =>
+  Boolean(
+    user &&
+      typeof user === "object" &&
+      (user as { _verified?: unknown })._verified === false,
+  )
+
 export const removeExpiredSessions = (sessions: UserSession[]) => {
   const now = new Date()
 
@@ -196,6 +207,13 @@ export const liveSession = async (
     req,
   })
   if (!user || user.id === undefined || user.id === null) return null
+  if (
+    collectionConfig.auth &&
+    collectionConfig.auth.verify &&
+    isUnverifiedAccount(user)
+  ) {
+    return null
+  }
 
   let session: UserSession | undefined
   if (collectionConfig.auth && collectionConfig.auth.useSessions) {

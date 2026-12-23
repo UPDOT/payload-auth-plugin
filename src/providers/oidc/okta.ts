@@ -39,22 +39,8 @@ interface OktaAuthConfig extends OAuthBaseProviderConfig {
  *
  */
 
-function encodeString(s: string): number {
-  let h = 0
-  const l = s.length
-  let i = 0
-  if (l > 0) {
-    while (i < l) {
-      h = ((h << 5) - h + s.charCodeAt(i++)) | 0 // Bitwise operations to create a hash
-    }
-  }
-  return h
-}
-
 function OktaAuthProvider(config: OktaAuthConfig): OIDCProviderConfig {
   const { domain, overrideScope, ...restConfig } = config
-
-  const stateCode = encodeString(config.client_id).toString()
 
   return {
     ...restConfig,
@@ -64,9 +50,6 @@ function OktaAuthProvider(config: OktaAuthConfig): OIDCProviderConfig {
     name: "Okta",
     algorithm: "oidc",
     kind: "oauth",
-    params: {
-      state: `state-${stateCode}`,
-    },
     profile: (profile): AccountInfo => {
       return {
         sub: profile.sub as string,

@@ -229,9 +229,6 @@ OktaAuthProvider({
   kind: 'oauth',
   issuer: `https://${domain}`,
   scope: 'email openid profile',  // or overrideScope
-  params: {
-    state: `state-${encodedClientId}`,  // auto-generated state parameter
-  },
   client_id: '...',
   client_secret: '...',
   profile: (profile) => ({
@@ -242,8 +239,6 @@ OktaAuthProvider({
   }),
 }
 ```
-
-> The provider automatically encodes the `client_id` into a `state` parameter for additional CSRF protection during the OAuth flow.
 
 **`AccountInfo` fields populated from Okta:**
 

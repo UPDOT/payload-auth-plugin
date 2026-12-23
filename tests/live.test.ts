@@ -156,3 +156,33 @@ test("session user returns only id and email", async (t) => {
   const { data } = await (await f.session("user", c)).json()
   a.deepEqual(data, { isAuthenticated: true, user: { id: row.id, email } })
 })
+
+test("verification withdrawn blocks stateful and stateless sessions", async (t) => {
+  for (const useSessions of [true, false]) {
+    const f = await boot(t, {
+      auth: { verify: true, useSessions },
+    })
+    await f.signup()
+    await f.set({ _verified: true })
+    const r = await f.login()
+    a.equal(r.status, 302)
+    const c = pair(r)
+    a.equal((await f.session("user", c)).status, 200)
+    const before = await f.row()
+    const oldExpiry = useSessions ? before.sessions[0].expiresAt : null
+
+    await f.set({ _verified: false })
+    for (const kind of ["user", "refresh"]) {
+      const res = await f.session(kind, c)
+      a.ok([401, 403].includes(res.status), `${kind} ${useSessions}`)
+      a.ok(!res.headers.has("set-cookie"), `${kind} ${useSessions}`)
+    }
+    if (useSessions) {
+      const after = await f.row()
+      a.equal(after.sessions[0].expiresAt, oldExpiry)
+    }
+
+    await f.set({ _verified: null })
+    a.equal((await f.session("user", c)).status, 200)
+  }
+})

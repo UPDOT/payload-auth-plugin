@@ -73,16 +73,3 @@ export function generateProviderCustomEmail(prefix: string, domain: string) {
   const random = Math.random().toString(36).slice(2, 8)
   return `${prefix}_${timestamp}${random}@${domain}`
 }
-
-
-export function encodeString(s: string): number {
-  let h = 0
-  const l = s.length
-  let i = 0
-  if (l > 0) {
-    while (i < l) {
-      h = ((h << 5) - h + s.charCodeAt(i++)) | 0 // Bitwise operations to create a hash
-    }
-  }
-  return h
-}

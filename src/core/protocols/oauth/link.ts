@@ -1,5 +1,10 @@
 import * as jose from "jose"
-import type { JsonObject, PayloadRequest, TypeWithID } from "payload"
+import type {
+  JsonObject,
+  PayloadRequest,
+  SanitizedCollectionConfig,
+  TypeWithID,
+} from "payload"
 import {
   AuthenticationFailed,
   MissingCollection,
@@ -7,6 +12,39 @@ import {
 import { saveSessions } from "../../utils/session.js"
 
 type UserRecord = JsonObject & TypeWithID
+
+/**
+ * Fields shared by linking and OAuth promotion: forgotten or replaced local
+ * credentials must not stay usable beside the provider sign-in.
+ */
+export const buildCredentialCleanupData = ({
+  authConfig,
+  clearPluginCredentials,
+}: {
+  authConfig: SanitizedCollectionConfig["auth"]
+  clearPluginCredentials: boolean
+}): Record<string, unknown> => {
+  const data: Record<string, unknown> = {}
+  if (clearPluginCredentials) {
+    data.hashedPassword = null
+    data.hashSalt = null
+    data.hashIterations = null
+    data.verificationHash = null
+    data.verificationKind = null
+    data.verificationTokenExpire = null
+  }
+  if (authConfig) {
+    if (clearPluginCredentials) {
+      data.password = jose.base64url.encode(
+        crypto.getRandomValues(new Uint8Array(32)),
+      )
+    }
+    data.resetPasswordToken = null
+    data.resetPasswordExpiration = null
+    data.resetPasswordRequestedAt = null
+  }
+  return data
+}
 
 const normalizeEmail = (value: unknown): string | null => {
   if (typeof value !== "string") {
@@ -110,6 +148,7 @@ export async function linkVerifiedLocalAccount({
   }
 
   const authConfig = collectionConfig.auth || false
+  const verifyEnabled = Boolean(authConfig && authConfig.verify)
   const isVerifiedOwner = Boolean(
     authConfig && authConfig.verify && owner._verified === true,
   )
@@ -126,24 +165,13 @@ export async function linkVerifiedLocalAccount({
     }
   }
 
-  const changeData: Record<string, unknown> = {}
-  if (!isVerifiedOwner) {
-    changeData.hashedPassword = null
-    changeData.hashSalt = null
-    changeData.hashIterations = null
-    changeData.verificationHash = null
-    changeData.verificationKind = null
-    changeData.verificationTokenExpire = null
-  }
-  if (authConfig) {
-    if (!isVerifiedOwner) {
-      changeData.password = jose.base64url.encode(
-        crypto.getRandomValues(new Uint8Array(32)),
-      )
-    }
-    changeData.resetPasswordToken = null
-    changeData.resetPasswordExpiration = null
-    changeData.resetPasswordRequestedAt = null
+  const changeData = buildCredentialCleanupData({
+    authConfig,
+    clearPluginCredentials: !isVerifiedOwner,
+  })
+  if (verifyEnabled && !isVerifiedOwner) {
+    changeData._verified = true
+    changeData._verificationToken = null
   }
 
   await payload.update({
@@ -173,7 +201,7 @@ export async function linkVerifiedLocalAccount({
       cleanedOwner.hashSalt,
       cleanedOwner.hashIterations,
     ].some((value) => value !== null && value !== undefined)
-    if (stillHasPluginCredentials) {
+    if (stillHasPluginCredentials || (verifyEnabled && cleanedOwner._verified !== true)) {
       throw new AuthenticationFailed()
     }
   }

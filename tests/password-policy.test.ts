@@ -428,7 +428,7 @@ test(
 )
 
 test(
-  "authenticated password change clears lock without verifying",
+  "blocked session cannot change password",
   async (t) => {
     const f = await boot(t, {
       auth: { verify: true, maxLoginAttempts: 2, lockTime: 60_000 },
@@ -439,6 +439,53 @@ test(
     a.equal(login.status, 302)
     const cookie = pair(login)
     await f.set({ _verified: false })
+    await fastHash(f)
+
+    for (let i = 0; i < 2; i++) {
+      a.equal(
+        (await f.login({ password: "wrong-pass-123" })).status,
+        400,
+      )
+    }
+    let r = await raw(f)
+    a.equal(r.loginAttempts, 2)
+    const lockedAt = new Date(r.lockUntil).getTime()
+    a.ok(lockedAt > Date.now())
+
+    const res = await f.post(
+      "reset-password",
+      {
+        email,
+        currentPassword: password,
+        newPassword: "changed-123",
+      },
+      cookie,
+    )
+    a.equal(res.status, 401)
+    r = await raw(f)
+    a.equal(r.loginAttempts, 2)
+    a.equal(new Date(r.lockUntil).getTime(), lockedAt)
+    a.equal(r._verified, false)
+    a.ok(r.hashedPassword)
+    a.equal(Array.isArray(r.sessions) ? r.sessions.length : 0, 1)
+
+    const pending = await f.login({ password: "changed-123" })
+    a.equal(pending.status, 400)
+    a.equal(pending.headers.has("set-cookie"), false)
+  },
+)
+
+test(
+  "authenticated password change clears lock without verifying",
+  async (t) => {
+    const f = await boot(t, {
+      auth: { verify: true, maxLoginAttempts: 2, lockTime: 60_000 },
+    })
+    await f.signup()
+    await f.set({ _verified: null })
+    const login = await f.login()
+    a.equal(login.status, 302)
+    const cookie = pair(login)
     await fastHash(f)
 
     for (let i = 0; i < 2; i++) {
@@ -464,12 +511,12 @@ test(
     r = await raw(f)
     a.equal(r.loginAttempts, 0)
     a.equal(r.lockUntil, null)
-    a.equal(r._verified, false)
+    a.equal(r._verified, null)
     a.equal(Array.isArray(r.sessions) ? r.sessions.length : 0, 0)
 
     const pending = await f.login({ password: "changed-123" })
-    a.equal(pending.status, 403)
-    a.equal(pending.headers.has("set-cookie"), false)
+    a.equal(pending.status, 302)
+    a.ok(pair(pending))
   },
 )
 
@@ -594,3 +641,19 @@ test(
     a.equal(Array.isArray(r.sessions) ? r.sessions.length : 0, 0)
   },
 )
+
+test("null and missing verification rows are not locked out", async (t) => {
+  const f = await boot(t, { auth: { verify: true } })
+  await f.signup()
+  await fastHash(f)
+  await f.set({ _verified: null })
+  const ok = await f.login()
+  a.equal(ok.status, 302)
+  a.ok(pair(ok))
+  a.equal((await raw(f))._verified, null)
+
+  await f.set({ _verified: false })
+  const blocked = await f.login()
+  a.equal(blocked.status, 403)
+  a.equal(blocked.headers.has("set-cookie"), false)
+})

@@ -273,6 +273,8 @@ When `false` (the default), only users who already exist in the Users collection
 
 OAuth sign-up creates a user with `email` and `name` (plus a random Payload password when the users collection has `auth` enabled). It runs Payload validation and collection hooks. A required user field that the provider does not supply makes sign-up fail.
 
+If `auth.verify` is on, new users must also have a confirmed email address. See [Email Verification with OAuth](./providers/README.md#email-verification-with-oauth).
+
 > **Security note:** Enable this only when open registration is intentional. For admin panel auth, leave it `false` and pre-create admin user records manually. Earlier releases allowed arbitrary signup profile fields; audit existing users for unexpected privileged values or roles before relying on the new defaults.
 
 ```ts
@@ -301,7 +303,7 @@ The provider evidence is checked server-side:
 - **OAuth2** — only Discord (`verified`), Auth0 (`email_verified`), JumpCloud (`email_verified`) and Twitch (`email_verified`) supply evidence. GitHub, Facebook, Atlassian and Apple OAuth2 never supply verification, so they cannot link by email even when this option is enabled.
 - **Local email matches** — email comparison is normalized (trimmed, lowercase). More than one matching local user fails closed.
 
-Linking an unverified local owner removes their password hash, salt, iterations, recovery state, Payload native reset fields and stored sessions, so the provider login is not added beside an existing password that still works. If the owner is verified by Payload (`auth.verify` and `_verified: true`), their plugin credentials are kept but native reset fields and stored sessions are still cleared. An unverified owner with another linked account is refused. Linking requires transaction support from the database adapter and fails closed when no transaction is available. With `auth.useSessions: false`, tokens issued before linking stay valid until they expire; rotate the signing secret if you need to invalidate them immediately.
+Linking an unverified local owner removes their password hash, salt, iterations, recovery state, Payload native reset fields and stored sessions, so the provider login is not added beside an existing password that still works. When `auth.verify` is on, a successful link also sets `_verified: true` and clears `_verificationToken`. If the owner is verified by Payload (`auth.verify` and `_verified: true`), their plugin credentials are kept but native reset fields and stored sessions are still cleared. An unverified owner with another linked account is refused. Linking requires transaction support from the database adapter and fails closed when no transaction is available. With `auth.useSessions: false`, tokens issued before linking stay valid until they expire; rotate the signing secret if you need to invalidate them immediately.
 
 ```ts
 authPlugin({
