@@ -158,7 +158,7 @@ test("Google with linking off is verified at once", async (t) => {
   a.equal(f.mail.length, 0)
   const user = await rawUser(f)
   a.equal(user._verified, true)
-  a.equal(user._verificationToken, null)
+  a.equal(user._verificationToken ?? null, null)
   a.equal((await f.p.auth({
     headers: new Headers({ cookie, "sec-fetch-site": "same-origin" }),
   })).user?.id, user.id)
@@ -191,7 +191,7 @@ test("Discord verified signs up already verified without mail", async (t) => {
   a.equal(f.mail.length, 0)
   const user = await rawUser(f)
   a.equal(user._verified, true)
-  a.equal(user._verificationToken, null)
+  a.equal(user._verificationToken ?? null, null)
   a.equal((await accounts(f)).length, 1)
 })
 
@@ -422,7 +422,7 @@ test("old unverified Google user is promoted without transactions", async (t) =>
     a.equal(jwt(r).id, seeded.id)
     const fresh = await rawUser(f)
     a.equal(fresh._verified, true)
-    a.equal(fresh._verificationToken, null)
+    a.equal(fresh._verificationToken ?? null, null)
     for (const field of [
       "hashedPassword",
       "hashSalt",
@@ -824,10 +824,10 @@ test("linking an unverified user verifies them", async (t) => {
   a.ok(pair(r))
   const fresh = await rawUser(f)
   a.equal(fresh._verified, true)
-  a.equal(fresh._verificationToken, null)
-  a.equal(fresh.hashedPassword, null)
-  a.equal(fresh.hashSalt, null)
-  a.equal(fresh.hashIterations, null)
+  a.equal(fresh._verificationToken ?? null, null)
+  a.equal(fresh.hashedPassword ?? null, null)
+  a.equal(fresh.hashSalt ?? null, null)
+  a.equal(fresh.hashIterations ?? null, null)
   a.ok(fresh.hash)
   a.notEqual(fresh.hash, seeded.hash)
   a.equal((await accounts(f)).length, 1)

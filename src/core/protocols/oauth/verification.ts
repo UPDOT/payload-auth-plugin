@@ -9,7 +9,10 @@ import { formatAdminURL } from "payload/shared"
 import { AuthenticationFailed } from "../../errors/apiErrors.js"
 import { replace } from "../../utils/recovery.js"
 import { clearSessions } from "../../utils/session.js"
-import { buildCredentialCleanupData } from "./link.js"
+import {
+  buildCredentialCleanupData,
+  removeCredentialsOnMongo,
+} from "./link.js"
 
 type UserRecord = JsonObject & TypeWithID
 
@@ -114,17 +117,16 @@ export const promoteUnverifiedOwner = async ({
     await clearSessions(request, usersCollection, owner.id)
   }
 
+  const data: Record<string, unknown> = {
+    ...buildCredentialCleanupData({ authConfig, clearPluginCredentials: true }),
+    _verified: true,
+    _verificationToken: null,
+  }
+  await removeCredentialsOnMongo(request, usersCollection, owner.id, data)
   await payload.update({
     collection: usersCollection,
     id: owner.id,
-    data: {
-      ...buildCredentialCleanupData({
-        authConfig,
-        clearPluginCredentials: true,
-      }),
-      _verified: true,
-      _verificationToken: null,
-    },
+    data,
     req: request,
     overrideAccess: true,
     depth: 0,

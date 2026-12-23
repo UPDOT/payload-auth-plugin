@@ -46,6 +46,30 @@ export const buildCredentialCleanupData = ({
   return data
 }
 
+/**
+ * MongoDB's unique indexes on these fields allow only one stored null, so there
+ * the fields must be removed before the cleanup data is written.
+ */
+export const removeCredentialsOnMongo = async (
+  request: PayloadRequest,
+  usersCollection: string,
+  id: string | number,
+  data: Record<string, unknown>,
+): Promise<void> => {
+  if (request.payload.db.name !== "mongoose" || !("hashedPassword" in data)) {
+    return
+  }
+  delete data.hashedPassword
+  delete data.hashSalt
+  await request.payload.db.updateOne({
+    collection: usersCollection,
+    id,
+    data: { $unset: { hashedPassword: "", hashSalt: "" } },
+    req: request,
+    returning: false,
+  })
+}
+
 const normalizeEmail = (value: unknown): string | null => {
   if (typeof value !== "string") {
     return null
@@ -173,6 +197,7 @@ export async function linkVerifiedLocalAccount({
     changeData._verified = true
     changeData._verificationToken = null
   }
+  await removeCredentialsOnMongo(request, usersCollection, ownerId, changeData)
 
   await payload.update({
     collection: usersCollection,
