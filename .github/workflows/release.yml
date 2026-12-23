@@ -46,6 +46,12 @@ jobs:
       - name: Verify the built package
         run: node tests/exports.mjs && node tests/built.mjs
 
+      # changeset publish creates an annotated tag, which needs an identity.
+      - name: Set git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
       - name: Release
         run: bun run release
         env:
