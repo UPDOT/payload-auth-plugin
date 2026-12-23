@@ -35,6 +35,7 @@ interface RobloxAuthConfig extends OAuthBaseProviderConfig {
  *      RobloxAuthProvider({
  *          client_id: process.env.ROBLOX_CLIENT_ID as string,
  *          client_secret: process.env.ROBLOX_CLIENT_SECRET as string,
+ *          emailDomain: 'users.example.com',
  *      })
  *    ]
  *  })

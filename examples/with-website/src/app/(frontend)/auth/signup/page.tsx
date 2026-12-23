@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
@@ -118,7 +119,7 @@ const Page = () => {
           </Form>
         </div>
         <div className="flex items-center justify-center pt-5">
-          <a href="/auth/signin">Already have an account?</a>
+          <Link href="/auth/signin">Already have an account?</Link>
         </div>
       </div>
     </div>

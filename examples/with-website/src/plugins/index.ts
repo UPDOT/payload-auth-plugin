@@ -117,6 +117,8 @@ export const plugins: Plugin[] = [
       RobloxAuthProvider({
         client_id: process.env.ROBOLOX_CLIENT_ID as string,
         client_secret: process.env.ROBOLOX_CLIENT_SECRET as string,
+        // Roblox shares no email address, so each user gets a generated one here.
+        emailDomain: 'users.example.com',
       }),
       GoogleAuthProvider({
         client_id: process.env.GOOGLE_CLIENT_ID as string,
@@ -136,7 +138,11 @@ export const plugins: Plugin[] = [
   authPlugin({
     name: 'admin',
     useAdmin: true,
-    allowOAuthAutoSignUp: true,
+    // Keep this off: otherwise anyone with a Google account becomes an admin.
+    // Add an admin user first. When they sign in with a provider that confirms
+    // their email, the accounts are linked and their old password stops working.
+    allowOAuthAutoSignUp: false,
+    allowVerifiedLink: true,
     usersCollectionSlug: AdminUsers.slug,
     accountsCollectionSlug: AdminAccounts.slug,
     successRedirectPath: '/admin',

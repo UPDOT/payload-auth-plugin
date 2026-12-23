@@ -61,23 +61,28 @@ class AuthClient {
     return baseURL.replace(/\/+$/, "")
   }
 
+  // signin() and register() are often called while a page renders on the server,
+  // so they look up the URL only when the user submits.
+  private lazyOptions(): { name: string; readonly baseURL: string } {
+    const baseURL = () => this.baseURL
+    return {
+      name: this.name,
+      get baseURL() {
+        return baseURL()
+      },
+    }
+  }
+
   /**
    * Sign in a user
    * @param additionalScope - Additional scope to request
    * @returns The sign in response
    */
   signin(additionalScope?: string) {
-    return signin({
-      name: this.name,
-      baseURL: this.baseURL,
-      additionalScope,
-    })
+    return signin(this.lazyOptions(), additionalScope)
   }
   register() {
-    return register({
-      name: this.name,
-      baseURL: this.baseURL,
-    })
+    return register(this.lazyOptions())
   }
   async resetPassword(payload: PasswordResetPayload) {
     return await resetPassword(

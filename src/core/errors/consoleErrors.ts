@@ -133,6 +133,8 @@ export class WrongClientUsage extends PluginError {
 
 export class InvalidDomain extends PluginError {
   constructor() {
-    super("Invalid domain format")
+    super(
+      "Missing or invalid `emailDomain`. Set it to a domain name such as users.example.com",
+    )
   }
 }

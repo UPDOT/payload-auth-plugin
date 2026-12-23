@@ -53,6 +53,8 @@ export default async function Page({ params: paramsPromise }: Args) {
     redirect('/auth/signin')
   }
 
+  const { user } = session.data as { user: { id: string | number; email: string } }
+
   const { isEnabled: draft } = await draftMode()
   const { slug = 'home' } = await paramsPromise
   const url = '/' + slug
@@ -74,7 +76,7 @@ export default async function Page({ params: paramsPromise }: Args) {
 
   return (
     <article className="pt-16 pb-24 px-20">
-      <h1 className="text-5xl font-bold">Hi, {session.data.user.email} </h1>
+      <h1 className="text-5xl font-bold">Hi, {user.email} </h1>
       <PageClient />
     </article>
   )

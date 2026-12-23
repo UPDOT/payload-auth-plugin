@@ -121,10 +121,24 @@ test("a client created during SSR works once it runs in the browser", async (t) 
         MissingPayloadAuthBaseURL,
       )
     a.equal(server.paths.length, 0)
+    // Components call these while they render, which also happens on the server.
+    const signin = client.signin()
+    const register = client.register()
 
-    setGlobal("window", { location: { origin: server.origin } })
+    const location = { origin: server.origin, href: "" }
+    setGlobal("window", { location })
     await client.getSession({ headers: {} })
     a.deepEqual(server.paths, ["/api/app/session/user"])
+    signin.oauth("google")
+    a.equal(
+      location.href,
+      `${server.origin}/api/app/oauth/authorization/google`,
+    )
+    server.paths.length = 0
+    const user = { email: "ada@example.org", password: "plain-pass-123" }
+    await signin.password(user)
+    await register.password(user)
+    a.deepEqual(server.paths, ["/api/app/auth/signin", "/api/app/auth/signup"])
   } finally {
     setGlobal("window", savedWindow)
     setEnv(savedEnv)

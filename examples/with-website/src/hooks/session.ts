@@ -3,7 +3,11 @@ import { useEffect, useState } from 'react'
 
 export const useSession = () => {
   const [loading, setLoading] = useState<boolean>()
-  const [session, setSession] = useState({
+  const [session, setSession] = useState<{
+    data: unknown
+    message: string
+    isSuccess: boolean
+  }>({
     data: {},
     message: '',
     isSuccess: false,

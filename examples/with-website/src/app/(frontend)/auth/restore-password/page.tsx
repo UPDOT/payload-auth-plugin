@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { z } from 'zod'
 import { useForm } from 'react-hook-form'
@@ -63,7 +64,7 @@ const Page = () => {
       <div className="w-full min-h-screen h-full px-16 py-28">
         <div className="space-y-4 w-full max-w-[440px] mx-auto border border-white/40 rounded-xl overflow-hidden p-6 text-center">
           <p>This recovery link is missing its token.</p>
-          <a href="/auth/forgot-password">Request a new recovery link</a>
+          <Link href="/auth/forgot-password">Request a new recovery link</Link>
         </div>
       </div>
     )
