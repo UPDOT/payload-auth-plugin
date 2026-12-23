@@ -2,6 +2,7 @@ import type {
   Access,
   CollectionConfig,
   Field,
+  FieldAccess,
   PayloadRequest,
 } from "payload"
 import { MissingCollectionSlug } from "../core/errors/consoleErrors.js"
@@ -137,12 +138,40 @@ export const withUsersCollection = (
       type: "text",
       hidden: true,
     },
-    {
+  ]
+  const hasCustomClaims = incomingCollection.fields?.some(
+    (field) =>
+      "name" in field && (field as { name?: unknown }).name === "claims",
+  )
+  const claimsAccess: {
+    read: FieldAccess
+    create: FieldAccess
+    update: FieldAccess
+  } = {
+    read: ({ id, doc, req }) => {
+      if (!hasPresentId(req)) {
+        return false
+      }
+      const user = req.user as
+        | { id?: string | number; collection?: string }
+        | null
+        | undefined
+      return (
+        user?.collection === incomingCollection.slug &&
+        user?.id === (id ?? doc?.id)
+      )
+    },
+    create: () => false,
+    update: () => false,
+  }
+  if (!hasCustomClaims) {
+    baseFields.push({
       name: "claims",
       label: "Claims",
       type: "json",
-    },
-  ]
+      access: claimsAccess,
+    })
+  }
   if (!incomingCollection.fields?.find((field) => field.type === "email")) {
     baseFields.push({
       name: "email",
@@ -152,10 +181,28 @@ export const withUsersCollection = (
     })
   }
 
-  collectionConfig.fields = [
-    ...(incomingCollection.fields ?? []),
-    ...baseFields,
-  ]
+  const incomingFields = (incomingCollection.fields ?? []).map((field) => {
+    if (
+      !(
+        "name" in field &&
+        (field as { name?: unknown }).name === "claims"
+      )
+    ) {
+      return field
+    }
+    const existingAccess =
+      "access" in field && field.access && typeof field.access === "object"
+        ? (field.access as Record<string, unknown>)
+        : {}
+    const access: Record<string, unknown> = { ...claimsAccess }
+    for (const [key, value] of Object.entries(existingAccess)) {
+      if (value !== undefined) {
+        access[key] = value
+      }
+    }
+    return { ...field, access } as Field
+  })
+  collectionConfig.fields = [...incomingFields, ...baseFields]
   const usersSlug = incomingCollection.slug
   collectionConfig.access = mergeAccess(
     {

@@ -16,12 +16,11 @@ import {
 } from "../../errors/apiErrors.js"
 import { APP_COOKIE_SUFFIX } from "../../../constants.js"
 
-import { v4 as uuid } from "uuid"
 import {
   createAuthCookie,
   getTokenExpiration,
 } from "../../utils/cookies.js"
-import { removeExpiredSessions } from "../../utils/session.js"
+import { addSession } from "../../utils/session.js"
 import { runInTransaction } from "../../utils/transaction.js"
 
 const isBlankIdentifier = (value: unknown): boolean =>
@@ -130,7 +129,7 @@ export async function OAuthAuthentication(
     access_token: string
     refresh_token?: string
     expires_in?: number
-    claims: Record<string, unknown>
+    claims?: Record<string, unknown> | undefined
   },
 ): Promise<Response> {
   const {
@@ -236,31 +235,31 @@ export async function OAuthAuthentication(
       throw new MissingCollection()
     }
 
-    const sessionID = collectionConfig?.auth.useSessions ? uuid() : null
+    const tokenExpiration = getTokenExpiration(
+      collectionConfig.auth ? collectionConfig.auth.tokenExpiration : undefined,
+    )
+    const sessionID =
+      collectionConfig.auth && collectionConfig.auth.useSessions
+        ? await addSession(
+            request,
+            collectionConfig.slug,
+            userRecord.id,
+            tokenExpiration,
+          )
+        : null
 
-    if (collectionConfig?.auth.useSessions) {
-      const now = new Date()
-      const tokenExpInMs = collectionConfig.auth.tokenExpiration * 1000
-      const expiresAt = new Date(now.getTime() + tokenExpInMs)
-      const session = { id: sessionID, createdAt: now, expiresAt }
-
-      if (!userRecord?.sessions?.length) {
-        userRecord.sessions = [session]
-      } else {
-        userRecord.sessions = removeExpiredSessions(userRecord.sessions)
-        userRecord.sessions.push(session)
-      }
-      userRecord.claims = claims
-      userRecord.updatedAt = null
-      const r = await payload.db.updateOne({
-        id: userRecord.id,
+    if (
+      claims &&
+      typeof claims === "object" &&
+      !Array.isArray(claims) &&
+      Object.keys(claims).length > 0
+    ) {
+      await payload.db.updateOne({
         collection: collectionConfig.slug,
-        data: userRecord,
+        id: userRecord.id,
+        data: { claims },
         req: request,
-        returning: true,
       })
-      userRecord.collection = collectionConfig.slug
-      userRecord._strategy = "local-jwt"
     }
 
     const claimUser = await payload.db.findOne({
@@ -272,6 +271,15 @@ export async function OAuthAuthentication(
       },
       req: request,
     })
+    if (!claimUser) {
+      throw new UserNotFoundAPIError()
+    }
+    // Hooks must see the session and claims that were just stored.
+    userRecord = {
+      ...(claimUser as JsonObject & TypeWithID),
+      collection: collectionConfig.slug,
+      _strategy: "local-jwt",
+    }
     const storedEmailValue = (claimUser as { email?: unknown } | null)?.email
     const storedEmail =
       typeof storedEmailValue === "string" && storedEmailValue.trim() !== ""
@@ -296,9 +304,6 @@ export async function OAuthAuthentication(
       }
     }
 
-    const tokenExpiration = getTokenExpiration(
-      collectionConfig.auth ? collectionConfig.auth.tokenExpiration : undefined,
-    )
     const { exp, token } = await jwtSign({
       fieldsToSign,
       secret,
