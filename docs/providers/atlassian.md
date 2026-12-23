@@ -165,6 +165,8 @@ AtlassianAuthProvider({
 
 > Additional Atlassian API scopes must be added under the **Permissions** section of your app in the developer console before they can be requested.
 
+Atlassian does not supply verified email evidence for account linking. `allowVerifiedLink` cannot link an Atlassian login to an existing email address.
+
 ---
 
 ## Returns

@@ -1,10 +1,25 @@
 import * as oauth from "oauth4webapi"
 import { parseCookies, type PayloadRequest } from "payload"
 import { generateProviderCustomEmail } from "../../../providers/utils.js"
-import type { OAuth2ProviderConfig } from "../../../types.js"
+import type { AccountInfo, OAuth2ProviderConfig } from "../../../types.js"
+import {
+  AuthenticationFailed,
+  InvalidAPIRequest,
+} from "../../errors/apiErrors.js"
 import { MissingOrInvalidSession } from "../../errors/consoleErrors.js"
 import { getCallbackURL } from "../../utils/cb.js"
+import { verified } from "./evidence.js"
 import { OAuthAuthentication } from "./oauth_authentication.js"
+
+const normalizeSubject = (value: unknown): string | null => {
+  if (typeof value === "string") {
+    return value.trim() === "" ? null : value
+  }
+  if (typeof value === "number" && Number.isSafeInteger(value)) {
+    return String(value)
+  }
+  return null
+}
 
 export async function OAuth2Callback(
   pluginType: string,
@@ -78,26 +93,59 @@ export async function OAuth2Callback(
     client,
     token_result.access_token,
   )
-  const userInfo = (await userInfoResponse.json()) as Record<string, string>
-  const email = providerConfig.emailDomain ? generateProviderCustomEmail(providerConfig.name.toLowerCase().trim()
+  if (!userInfoResponse.ok) {
+    return new AuthenticationFailed()
+  }
+  let userInfo: Record<string, unknown>
+  let mapped: AccountInfo
+  try {
+    const body = await userInfoResponse.json()
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return new InvalidAPIRequest()
+    }
+    userInfo = body as Record<string, unknown>
+    mapped = providerConfig.profile(
+      userInfo as Record<string, string | number | boolean | object>,
+    )
+    if (!mapped || typeof mapped !== "object" || Array.isArray(mapped)) {
+      return new InvalidAPIRequest()
+    }
+  } catch {
+    return new InvalidAPIRequest()
+  }
+  const sub = normalizeSubject(userInfo.sub ?? mapped.sub)
+  if (sub === null) {
+    return new InvalidAPIRequest()
+  }
+  const hasSyntheticEmail = Boolean(providerConfig.emailDomain)
+  const email = hasSyntheticEmail ? generateProviderCustomEmail(providerConfig.name.toLowerCase().trim()
     .replace(/[^a-z0-9\s-]/g, "")
     .replace(/\s+/g, "-")
-    .replace(/-+/g, "-"), providerConfig.emailDomain) : userInfo.email
+    .replace(/-+/g, "-"), providerConfig.emailDomain!) : typeof mapped.email === "string" ? mapped.email : ""
+  const allowVerifiedLink = (
+    providerConfig as OAuth2ProviderConfig & {
+      allowVerifiedLink?: boolean
+    }
+  ).allowVerifiedLink === true
+  const canLink =
+    allowVerifiedLink &&
+    !hasSyntheticEmail &&
+    verified(providerConfig.id, userInfo, email)
   const userData = {
     email,
-    name: userInfo.name ?? "",
-    sub: userInfo.sub,
+    name: typeof mapped.name === "string" ? mapped.name : "",
+    sub,
     scope:
       providerConfig.scope + (additionalScope ? ` ${additionalScope}` : ""),
     issuer: providerConfig.authorization_server.issuer,
-    picture: userInfo.picture ?? "",
+    picture: typeof mapped.picture === "string" ? mapped.picture : "",
     access_token: token_result.access_token,
     refresh_token: token_result.refresh_token ?? "",
     expires_in:
       typeof token_result.expires_in === "number"
         ? token_result.expires_in
         : undefined,
-    claims: {}, // TODO: Take a look how claims work with OAuth2
+    ...(canLink ? { canLink: true } : {}),
   }
 
   return await OAuthAuthentication(

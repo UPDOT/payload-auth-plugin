@@ -20,6 +20,7 @@ Source: [`src/providers/index.ts`](../../src/providers/index.ts)
 - [Callback URL Pattern](#callback-url-pattern)
 - [Overriding Scopes](#overriding-scopes)
 - [Additional Parameters](#additional-parameters)
+- [Verified Email Linking](#verified-email-linking)
 
 ---
 
@@ -30,7 +31,7 @@ Source: [`src/providers/index.ts`](../../src/providers/index.ts)
 | **OIDC** | OpenID Connect providers. Use an `issuer` URL for discovery. Tokens include an `id_token`. |
 | **OAuth 2.0** | Plain OAuth 2.0 providers. Use explicit `authorization_server` endpoint URLs. No `id_token`. |
 | **Password** | Email + password credential authentication with signup, forgot password, and recovery flows. |
-| **Passkey** | WebAuthn / FIDO2 passkey authentication. ⚠️ Experimental — not recommended for production. |
+| **Passkey** | WebAuthn / FIDO2 passkey authentication. ⚠️ Disabled in 0.7.14 — no routes are registered. |
 
 ---
 
@@ -61,8 +62,8 @@ Source: [`src/providers/index.ts`](../../src/providers/index.ts)
 
 | Provider | Import | Notes |
 |----------|--------|-------|
-| [Password](./password.md) | `PasswordProvider` | Email + password with signup, forgot-password, and recovery flows. Requires Payload email adapter. |
-| [Passkey](./passkey.md) | `PasskeyAuthProvider` | WebAuthn passkey authentication. ⚠️ Experimental. |
+| [Password](./password.md) | `PasswordProvider` | Email + password with signup (allowlisted `signupFields`, `allowAdminSignup` defaults to `false`), forgot-password and recovery flows. Requires Payload email adapter. |
+| [Passkey](./passkey.md) | `PasskeyAuthProvider` | ⚠️ Disabled in 0.7.14. Passing it only logs a warning; no passkey routes are registered. |
 
 ---
 
@@ -202,6 +203,21 @@ MicrosoftEntraAuthProvider({
   },
 })
 ```
+
+---
+
+## Verified Email Linking
+
+An existing email with no matching provider account is refused by default. Set `authPlugin({ allowVerifiedLink: true })` to allow linking only when the provider supplies verified email evidence for the exact accepted address (default `false`).
+
+| Provider | Evidence checked |
+|----------|------------------|
+| OIDC providers | Validated ID token claims and UserInfo `email_verified`, with matching email and no contradiction. Synthetic addresses (providers using `emailDomain`) never link |
+| Discord | `verified: true` on the raw provider response, with matching email |
+| Auth0, JumpCloud, Twitch | `email_verified: true` on the raw provider response, with matching email |
+| GitHub, Facebook, Atlassian, Apple OAuth2 | Never supply verification; cannot link by email even when `allowVerifiedLink` is on |
+
+Linking an unverified local user clears password credentials, recovery state, Payload native reset fields and stored sessions. Verified local users (`auth.verify` with `_verified`) keep plugin credentials but still lose reset fields and stored sessions. Linking requires a database adapter with transaction support and fails closed otherwise. With `auth.useSessions: false`, tokens issued before linking stay valid until they expire. See [Configuration — allowVerifiedLink](../configuration.md#allowverifiedlink).
 
 ---
 

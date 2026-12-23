@@ -76,26 +76,43 @@ These fields are appended to the `fields` array you provide:
 | `hashedPassword` | `text` | Yes | PBKDF2-hashed password (password auth only) |
 | `hashSalt` | `text` | Yes | Random salt used during hashing |
 | `hashIterations` | `number` | No | Number of hash iterations |
-| `verificationCode` | `text` | Yes | One-time code for email verification / password recovery |
-| `verificationHash` | `text` | No | Hash of the verification code |
+| `verificationCode` | `text` | Yes | Legacy verification field kept for compatibility; not used for new recovery tokens |
+| `verificationHash` | `text` | No | HMAC hash of the current 43-character recovery token |
 | `verificationTokenExpire` | `number` | No | Unix timestamp when the verification token expires |
 | `verificationKind` | `text` | No | Purpose of the current verification token (e.g. `forgotPassword`) |
-| `claims` | `json` | No | Arbitrary JSON claims attached to the user (e.g. roles, plan) |
+| `claims` | `json` | No | OAuth/OIDC claims attached to the user. Stored with sessions off; kept when a provider sends no claims. Readable only by the user it belongs to (admins included) unless you declare your own `claims` field access |
 | `email` | `email` | Yes | Added automatically **only** if you haven't included an `email`-type field in your own `fields` array |
 
 ### Default Access Rules
 
-The wrapper applies the following default access configuration. You can override any of these by providing an `access` key in your `incomingCollection`:
+The wrapper applies secure default access. You can override any key by providing that key in `incomingCollection.access`; overrides are merged per key, so keys you do not supply keep the default below.
 
 ```ts
 access: {
-  admin:  ({ req: { user } }) => Boolean(user),
-  create: ({ req: { user } }) => Boolean(user),
-  delete: ({ req: { user } }) => Boolean(user),
-  read:   ({ req: { user } }) => Boolean(user),
-  update: ({ req: { user } }) => Boolean(user),
+  admin:        ({ req }) => isAdminCollectionUser(req),
+  create:       ({ req }) => isAdminCollectionUser(req),
+  delete:       ({ req }) => isAdminCollectionUser(req),
+  read:         ({ req }) => {
+    if (isAdminCollectionUser(req)) return true
+    const user = req.user
+    if (user?.collection === 'users' && user?.id != null) {
+      return { id: { equals: user.id } }
+    }
+    return false
+  },
+  readVersions: () => false,
+  unlock:       () => false,
+  update:       ({ req }) => isAdminCollectionUser(req),
 }
 ```
+
+`isAdminCollectionUser` means the signed-in user belongs to Payload's configured admin collection (`config.admin.user`) and has an id. Other signed-in users of this collection can read only their own user document.
+
+The `claims` field has its own default field access: `read` only for the user the claims belong to, and `create`/`update` denied. Admins are included in this restriction. If you declare a field named `claims` with your own `access`, your keys override the defaults for that field while omitted keys remain denied/owner-only.
+
+If the users collection has Payload `auth` enabled, uses the default create access and is not the Payload admin user collection, the plugin also adds a `POST /api/<collection>/first-register` endpoint that returns `403`.
+
+> **Upgrading:** Earlier releases used broader defaults (`Boolean(user)` for many operations). Audit existing users for unexpected privileged values or roles, and provide explicit access overrides where your app needs them.
 
 ### Usage
 
@@ -152,7 +169,7 @@ export const Users: CollectionConfig = withUsersCollection({
 })
 ```
 
-**With custom access rules (override defaults):**
+**With custom access rules (override defaults per key):**
 
 ```ts
 export const Users: CollectionConfig = withUsersCollection({
@@ -163,8 +180,7 @@ export const Users: CollectionConfig = withUsersCollection({
     read: () => true,
     // Only admins can create users directly
     create: ({ req: { user } }) => user?.role === 'admin',
-    // Keep other defaults by not specifying them here
-    // (defaults from withUsersCollection are merged with spread — your keys win)
+    // Keys you do not specify keep the secure defaults from withUsersCollection.
   },
 })
 ```
@@ -208,7 +224,7 @@ These fields are **prepended** to the `fields` array you provide (plugin fields 
 | `access_token` | `text` | No | OAuth access token (stored for server-side API calls) |
 | `refresh_token` | `text` | No | OAuth refresh token |
 | `expires_in` | `number` | No | Token lifetime in seconds |
-| `passkey` | `group` | No | Passkey credential group (only shown when `issuerName === 'Passkey'`) |
+| `passkey` | `group` | No | Passkey credential group (shown only when `issuerName === 'Passkey'`). Passkey sign-in is disabled in this release |
 
 **Passkey group sub-fields** (`passkey.*`):
 
@@ -225,15 +241,19 @@ These fields are **prepended** to the `fields` array you provide (plugin fields 
 
 ```ts
 access: {
-  admin:  ({ req: { user } }) => Boolean(user),
-  read:   ({ req: { user } }) => Boolean(user),
-  create: () => false,   // accounts are created by the plugin internals only
-  update: () => false,   // accounts are updated by the plugin internals only
-  delete: () => true,
+  admin:        () => false,
+  read:         () => false,
+  create:       () => false,
+  update:       () => false,
+  delete:       () => false,
+  readVersions: () => false,
+  unlock:       () => false,
 }
 ```
 
-> The `create` and `update` rules are intentionally locked down — accounts should only be created or modified through the plugin's own auth flows, not via direct Payload API calls.
+All account operations are denied by default, including for Payload admin users. Accounts are unreadable through the API unless your app sets explicit access rules. The plugin's own auth flows use the database layer directly.
+
+> The `create` and `update` rules are locked down by default — accounts should only be created or modified through the plugin's own auth flows, not via direct Payload API calls. Provide explicit access if your app needs API reads or writes. Overrides are merged per key: keys you supply replace the defaults; other keys keep the denied default.
 
 ### Usage
 
@@ -369,9 +389,10 @@ When a User document is deleted (via the Payload admin UI or API), the hook runs
 Both `withUsersCollection` and `withAccountCollection` use a **merge-then-override** pattern:
 
 1. Plugin base fields are merged with your fields (users: appended after yours; accounts: prepended before yours).
-2. Plugin default `access` rules are applied first, then your `access` keys **overwrite** the corresponding defaults.
-3. Plugin default `admin` config is applied first, then your `admin` keys overwrite them.
-4. `timestamps: true` is always set on both collections.
+2. Plugin default `access` rules are applied first, then your `access` keys **overwrite the corresponding defaults per key**. Keys you omit keep the default, so you can override one operation without accidentally opening the others.
+3. For a custom `claims` field, your field access keys override the plugin's owner-only read / denied write defaults per key.
+4. Plugin default `admin` config is applied first, then your `admin` keys overwrite them.
+5. `timestamps: true` is always set on both collections.
 
 This means you only need to specify the keys you want to change — everything else falls back to the plugin's sensible defaults.
 

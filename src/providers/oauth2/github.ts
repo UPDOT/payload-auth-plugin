@@ -60,7 +60,7 @@ function GitHubAuthProvider(config: GitHubAuthConfig): OAuth2ProviderConfig {
         sub: profile.id as string,
         name: profile.name as string,
         email: profile.email as string,
-        picture: profile.picture as string,
+        picture: profile.avatar_url as string,
       }
     },
   }

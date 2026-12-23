@@ -1,32 +1,81 @@
-import { parseCookies, type PayloadRequest } from "payload"
 import {
-  UnauthorizedAPIRequest,
-  UserNotFoundAPIError,
-} from "../errors/apiErrors.js"
-import { createSessionCookies, verifySessionCookie } from "../utils/cookies.js"
+  getFieldsToSign,
+  parseCookies,
+  type PayloadRequest,
+  type TypedUser,
+} from "payload"
+import { UnauthorizedAPIRequest } from "../errors/apiErrors.js"
+import {
+  createAuthCookie,
+  createSessionCookies,
+  getTokenExpiration,
+} from "../utils/cookies.js"
+import { extendSession, liveSession, revokeSession } from "../utils/session.js"
 import { ErrorKind, SuccessKind } from "../../types.js"
+
+const invalidSessionResponse = () =>
+  new Response(
+    JSON.stringify({
+      message: "Invalid user session",
+      kind: ErrorKind.NotAuthenticated,
+      data: {},
+      isSuccess: false,
+      isError: true,
+    }),
+    {
+      status: 401,
+    },
+  )
 
 export const SessionRefresh = async (
   cookieName: string,
   request: PayloadRequest,
+  usersCollectionSlug: string,
 ) => {
   const { payload } = request
   const cookies = parseCookies(request.headers)
-  const token = cookies.get(cookieName)
-  if (!token) {
+  if (!cookies.get(cookieName)) {
     return new UnauthorizedAPIRequest()
   }
 
-  const jwtResponse = await verifySessionCookie(token, payload.secret)
-  if (!jwtResponse.payload) {
-    return new UnauthorizedAPIRequest()
+  const live = await liveSession(request, usersCollectionSlug, cookieName)
+  if (!live) {
+    return invalidSessionResponse()
   }
+  const { user, collectionConfig, session } = live
+  const tokenExpiration = getTokenExpiration(
+    collectionConfig.auth ? collectionConfig.auth.tokenExpiration : undefined,
+  )
+  if (
+    session &&
+    !(await extendSession(
+      request,
+      usersCollectionSlug,
+      user.id,
+      session.id,
+      tokenExpiration,
+    ))
+  ) {
+    return invalidSessionResponse()
+  }
+
+  // Sign the stored values, never the claims of the presented token.
+  const fieldsToSign = getFieldsToSign({
+    user: { ...user, collection: usersCollectionSlug } as unknown as TypedUser,
+    email: user.email,
+    sid: session?.id,
+    collectionConfig,
+  })
+
   let refreshCookies: string[] = []
   refreshCookies = [
     ...(await createSessionCookies(
       cookieName,
       payload.secret,
-      jwtResponse.payload,
+      fieldsToSign,
+      tokenExpiration,
+      collectionConfig.auth || false,
+      payload.config.serverURL,
     )),
   ]
 
@@ -54,7 +103,6 @@ export const SessionUser = async (
   internal: {
     usersCollectionSlug: string
   },
-  fields: string[],
 ) => {
   const { payload } = request
 
@@ -76,28 +124,13 @@ export const SessionUser = async (
     )
   }
 
-  const jwtResponse = await verifySessionCookie(token, payload.secret)
-  if (!jwtResponse.payload) {
-    return new Response(
-      JSON.stringify({
-        message: "Invalid user session",
-        kind: ErrorKind.NotAuthenticated,
-        data: {},
-        isSuccess: false,
-        isError: true,
-      }),
-      {
-        status: 401,
-      },
-    )
-  }
-
-  const doc = await request.payload.findByID({
-    collection: internal.usersCollectionSlug,
-    id: jwtResponse.payload.id,
-  })
-  if (!doc?.id) {
-    return new UserNotFoundAPIError()
+  const live = await liveSession(
+    request,
+    internal.usersCollectionSlug,
+    cookieName,
+  )
+  if (!live) {
+    return invalidSessionResponse()
   }
 
   return new Response(
@@ -107,8 +140,8 @@ export const SessionUser = async (
       data: {
         isAuthenticated: true,
         user: {
-          id: doc.id,
-          email: doc.email,
+          id: live.user.id,
+          email: live.user.email,
         },
       },
       isSuccess: true,
@@ -123,14 +156,32 @@ export const SessionUser = async (
 export const SessionSignout = async (
   cookieName: string,
   request: PayloadRequest,
+  usersCollectionSlug: string,
 ) => {
+  const { payload } = request
   const searchParams = request.query
-  const expired = "Thu, 01 Jan 1970 00:00:00 GMT"
+  const live = await liveSession(request, usersCollectionSlug, cookieName)
+  if (live?.session) {
+    await revokeSession(
+      request,
+      usersCollectionSlug,
+      live.user.id,
+      live.session.id,
+    )
+  }
 
-  const cookies: string[] = []
-  cookies.push(
-    `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Expires=${expired}`,
+  const collectionConfig = payload.config.collections.find(
+    (collection) => collection.slug === usersCollectionSlug,
   )
+  const cookies: string[] = [
+    createAuthCookie({
+      name: cookieName,
+      value: "",
+      exp: 0,
+      collectionAuthConfig: collectionConfig?.auth || false,
+      serverURL: payload.config.serverURL,
+    }),
+  ]
 
   let res = new Response(
     JSON.stringify({

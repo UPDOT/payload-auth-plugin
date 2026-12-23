@@ -164,6 +164,8 @@ FacebookAuthProvider({
 
 > Additional permissions beyond `email` and `public_profile` require Facebook's App Review process before they can be used in production.
 
+Facebook does not supply verified email evidence for account linking. `allowVerifiedLink` cannot link a Facebook login to an existing email address.
+
 ---
 
 ## Returns

@@ -24,7 +24,7 @@ Source: [`src/providers/oauth2/github.ts`](../../src/providers/oauth2/github.ts)
 
 **Protocol:** OAuth 2.0
 **Callback ID:** `github`
-**Default scope:** `read:user user:email`
+**Default scope:** `openid email profile`
 
 ---
 
@@ -132,20 +132,21 @@ The plugin validates the OAuth tokens, fetches the user profile from GitHub's us
 | `client_secret` | `string` | Yes | OAuth client secret from the GitHub OAuth App. |
 | `client_auth_type` | `'client_secret_basic' \| 'client_secret_post'` | No | Token endpoint authentication method. Defaults to GitHub's standard. |
 | `params` | `Record<string, string>` | No | Extra query parameters appended to the authorization request URL. |
-| `overrideScope` | `string` | No | Replace the default scope (`read:user user:email`) with a custom scope string. |
+| `overrideScope` | `string` | No | Replace the default scope (`openid email profile`) with a custom scope string. |
 
 ---
 
 ## Default Scope
 
 ```
-read:user user:email
+openid email profile
 ```
 
-- `read:user` — grants read access to the user's profile data (name, avatar, etc.)
-- `user:email` — grants access to the user's email addresses (including private emails)
+The plugin reads the profile from GitHub's `/user` endpoint (`id`, `login`/`name`, `email`, `avatar_url`).
 
-> GitHub does not expose email addresses in the standard userinfo response unless `user:email` is requested. This scope is included by default to ensure the plugin can reliably retrieve the user's email.
+> **Private email behaviour:** GitHub returns `email: null` on `/user` when the user's email is private. A **new** GitHub sign-up with no email fails with a missing-email error. Returning GitHub users still sign in because existing accounts are matched by issuer and subject and do not need an email on every sign-in. Changing the scope does not help, because the plugin does not call GitHub's separate `/user/emails` endpoint. New users need a public email on their GitHub profile.
+
+GitHub does not supply verified email evidence for account linking. `allowVerifiedLink` therefore cannot link a GitHub login to an existing email address. New users are created only when `allowOAuthAutoSignUp` is enabled.
 
 To request additional GitHub scopes (e.g. repository access), use `overrideScope`:
 
@@ -175,7 +176,7 @@ GitHubAuthProvider({
     token_endpoint: 'https://github.com/login/oauth/access_token',
     userinfo_endpoint: 'https://api.github.com/user',
   },
-  scope: 'read:user user:email',   // or overrideScope
+  scope: 'openid email profile',   // or overrideScope
   client_id: '...',
   client_secret: '...',
   profile: (profile) => ({

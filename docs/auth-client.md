@@ -94,7 +94,7 @@ oauth(provider: OauthProvider): void
 |-----------|------|-------------|
 | `provider` | `string` | The provider ID — must match one of the providers registered in `authPlugin()`. Common values: `'google'`, `'github'`, `'discord'`, `'auth0'`, etc. |
 
-The function constructs `{baseURL}/api/{name}/oauth/authorize/{provider}` and sets `window.location.href` to initiate the redirect flow. After the OAuth callback completes, the browser is redirected to either `successRedirectPath` or `errorRedirectPath`.
+The function constructs `{baseURL}/api/{name}/oauth/authorization/{provider}` and sets `window.location.href` to initiate the redirect flow. After the OAuth callback completes, the browser is redirected to either `successRedirectPath` or `errorRedirectPath`.
 
 **Example:**
 
@@ -198,9 +198,9 @@ password(payload: PasswordSignupPayload): Promise<AuthPluginOutput>
 | `email` | `string` | Yes | The new user's email address. Must be unique. |
 | `password` | `string` | Yes | The new user's plaintext password. |
 | `allowAutoSignin` | `boolean` | No | If `true`, the user is automatically signed in after successful registration. Defaults to `false`. |
-| `userInfo` | `Record<string, unknown>` | No | Additional fields to set on the created User document (e.g. `first_name`, `last_name`). Keys must match fields defined on your Users collection. |
+| `userInfo` | `Record<string, unknown>` | No | Extra fields to set on the created User document. Only declared scalar fields in `signupFields` (default: `name`, `firstName`, `lastName`, `first_name`, `last_name`, `displayName`) are accepted. Reserved auth, role and verification keys are refused. Keys must match fields defined on your Users collection. |
 
-Calls `POST /api/{name}/auth/signup`.
+Calls `POST /api/{name}/auth/signup`. Signup into the Payload admin user collection is refused with `403` unless the PasswordProvider sets `allowAdminSignup: true`.
 
 **Example:**
 
@@ -243,7 +243,7 @@ export function SignUpForm() {
 
 ### `forgotPassword()`
 
-Initiates the password recovery flow by sending a one-time verification code to the user's email address.
+Requests a password recovery email for the submitted address. The email contains a random 43-character recovery token, not a six-digit code. The token is valid for 15 minutes, single use, and at most one email is sent per user per minute. Unknown addresses receive the same `201` response and no email, so the endpoint does not reveal whether an account exists.
 
 Source: [`src/client/password.ts`](../src/client/password.ts)
 
@@ -259,7 +259,7 @@ async forgotPassword(payload: ForgotPasswordPayload): Promise<AuthPluginOutput>
 
 Calls `POST /api/{name}/auth/forgot-password?stage=init`.
 
-> **Prerequisites:** Payload's [email adapter](https://payloadcms.com/docs/email/overview) must be configured in your Payload config. The plugin uses it to dispatch the recovery email containing the verification code. See [PasswordProvider](./providers/password.md) for a starter email template built with React Email.
+> **Prerequisites:** Payload's [email adapter](https://payloadcms.com/docs/email/overview) must be configured in your Payload config. The plugin uses it to dispatch the recovery email. The template receives `{ verificationCode }` (the 43-character token). See [PasswordProvider](./providers/password.md). Older six-digit recovery rows are rejected; ask users to request a fresh link.
 
 **Example:**
 
@@ -296,7 +296,7 @@ export function ForgotPasswordForm() {
 
 ### `recoverPassword()`
 
-Completes the password recovery flow. The user submits the one-time code they received by email together with their new password.
+Completes the password recovery flow. The user submits the recovery token from the email together with a new password within 15 minutes. The token is 43 characters, single use, and too long to ask users to type. Email a link that carries the token in the URL fragment (for example `/auth/recover-password#code=<token>`), read the fragment on load, strip it from the address bar, and submit `{ code, password }`.
 
 Source: [`src/client/password.ts`](../src/client/password.ts)
 
@@ -308,19 +308,32 @@ async recoverPassword(payload: PasswordRecoverPayload): Promise<AuthPluginOutput
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `code` | `string` | Yes | The one-time verification code from the recovery email. |
+| `code` | `string` | Yes | The 43-character single-use recovery token from the email. |
 | `password` | `string` | Yes | The new plaintext password to set. |
 
-Calls `POST /api/{name}/auth/forgot-password?stage=verify`.
+Calls `POST /api/{name}/auth/forgot-password?stage=verify`. On success the token, recovery state and all stored sessions are cleared and the response is `201`. Invalid, expired, reused or old six-digit recovery rows return `400`.
 
 **Example:**
 
 ```tsx
 'use client'
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { appAuthClient } from '@/lib/auth'
 
-// Typically rendered at /auth/recover-password?code=<code>
-export function RecoverPasswordForm({ code }: { code: string }) {
+// Rendered at /auth/recover-password#code=<token>
+export function RecoverPasswordForm() {
+  const [code, setCode] = useState('')
+  const router = useRouter()
+
+  useEffect(() => {
+    const fragment = new URLSearchParams(window.location.hash.slice(1))
+    const token = fragment.get('code') ?? ''
+    setCode(token)
+    // Strip the token from the address bar and history.
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [])
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
@@ -328,7 +341,7 @@ export function RecoverPasswordForm({ code }: { code: string }) {
       code,
       password: data.get('password') as string,
     })
-    if (result.isSuccess) alert('Password updated! You can now sign in.')
+    if (result.isSuccess) router.push('/auth/signin')
     if (result.isError) console.error(result.message)
   }
 
@@ -345,7 +358,7 @@ export function RecoverPasswordForm({ code }: { code: string }) {
 
 ### `resetPassword()`
 
-Resets a user's password when you already know both the email and the desired new password. Unlike `recoverPassword`, this does not require a verification code.
+Changes the password of the signed-in user. This is separate from the recovery flow: it does not use a recovery token, but it requires the browser session cookie for that user and the current password.
 
 Source: [`src/client/password.ts`](../src/client/password.ts)
 
@@ -357,17 +370,19 @@ async resetPassword(payload: PasswordResetPayload): Promise<AuthPluginOutput>
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `email` | `string` | Yes | The user's email address. |
-| `password` | `string` | Yes | The new plaintext password. |
+| `email` | `string` | Yes | The signed-in user's email address. |
+| `currentPassword` | `string` | Yes | The user's current password. |
+| `newPassword` | `string` | Yes | The new plaintext password to set. |
 
-Calls `POST /api/{name}/auth/reset-password`.
+Calls `POST /api/{name}/auth/reset-password`. A missing session cookie returns `403`; an invalid session returns `401`. The email must belong to the session's own user, otherwise the endpoint returns `400` without changing anything. A successful reset returns `201`, clears outstanding recovery state and native Payload reset fields, and ends all stored sessions for that user. With `useSessions: false`, already issued tokens remain valid until they expire.
 
 **Example:**
 
 ```ts
 const result = await appAuthClient.resetPassword({
   email: 'user@example.com',
-  password: 'new-secure-password',
+  currentPassword: 'current-password',
+  newPassword: 'new-secure-password',
 })
 if (result.isError) console.error(result.message)
 ```
@@ -376,7 +391,7 @@ if (result.isError) console.error(result.message)
 
 ### `getSession()`
 
-Fetches the current user's session **server-side** by forwarding the request headers (which carry the session cookie).
+Fetches the current user's session **server-side** by forwarding the request headers (which carry the session cookie). On success, `data` is `{ isAuthenticated: true, user: { id, email } }` — only the user id and email, not the full user document.
 
 Source: [`src/client/session.ts`](../src/client/session.ts)
 
@@ -409,7 +424,7 @@ export default async function DashboardPage() {
     redirect('/admin/login')
   }
 
-  const user = session.data as { id: string; email: string }
+  const { user } = session.data as { user: { id: string; email: string } }
 
   return (
     <main>
@@ -423,7 +438,7 @@ export default async function DashboardPage() {
 
 ### `getClientSession()`
 
-Fetches the current user's session **client-side** using the browser's cookie store. No headers need to be passed — the browser sends the session cookie automatically.
+Fetches the current user's session **client-side** using the browser's cookie store. No headers need to be passed — the browser sends the session cookie automatically. On success, `data` is `{ isAuthenticated: true, user: { id, email } }`.
 
 Source: [`src/client/session.ts`](../src/client/session.ts)
 
@@ -486,7 +501,7 @@ export function UserBadge() {
   if (loading) return <span>Loading…</span>
   if (!isSuccess) return <span>Not signed in</span>
 
-  return <span>{(data as any).email}</span>
+  return <span>{(data as any).user?.email}</span>
 }
 ```
 
@@ -494,7 +509,7 @@ export function UserBadge() {
 
 ### `signout()`
 
-Signs the current user out by clearing the session cookie, then redirects the browser to the specified `returnTo` path.
+Signs the current user out by ending that stored session and clearing the session cookie, then redirects the browser to the specified `returnTo` path. Other stored sessions for the same user stay valid. With `auth.useSessions: false`, sign-out only clears the cookie and the already issued token stays valid until it expires.
 
 Source: [`src/client/signout.ts`](../src/client/signout.ts)
 
@@ -534,7 +549,7 @@ export function SignOutButton() {
 
 ### `refreshSession()`
 
-Refreshes the current session cookie, extending its expiry. Useful for long-running dashboards that need to keep the session alive without user interaction.
+Refreshes the current session cookie, re-signing the current stored user identity and extending the stored session's expiry by the configured `tokenExpiration`. It does not cap total session age. Refresh fails without setting cookies if the stored session was revoked or expired.
 
 Source: [`src/client/refresh.ts`](../src/client/refresh.ts)
 
@@ -611,11 +626,11 @@ const result = await appAuthClient.signin().password({
 
 if (result.isError) {
   switch (result.kind) {
-    case 'NotAuthenticated':
+    case 'BadRequest':
       showToast('Invalid email or password.')
       break
-    case 'NotFound':
-      showToast('No account found with that email.')
+    case 'NotAuthorized':
+      showToast('You are not allowed to do that.')
       break
     case 'InternalServer':
       showToast('Something went wrong. Please try again.')

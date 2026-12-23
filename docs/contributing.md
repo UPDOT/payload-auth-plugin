@@ -401,7 +401,12 @@ bunx changeset
 
 Follow the prompts to select the bump type (`major`, `minor`, or `patch`) and write a summary of the change.
 
-The `CHANGELOG.md` is generated automatically from changesets when a new release is published.
+Every push to `main` runs the Release workflow:
+
+- If there are changesets, it opens or updates a "chore: version packages" PR with the new version and `CHANGELOG.md` entry. Merging that PR publishes the release.
+- If there are none and the version in `package.json` is not on npm yet, it publishes that version, tags it and creates a GitHub release.
+
+Never push a new version number to `main` unless you mean to publish it.
 
 ---
 

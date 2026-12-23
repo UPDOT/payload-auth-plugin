@@ -53,13 +53,19 @@ function DiscordAuthProvider(config: DiscordAuthConfig): OAuth2ProviderConfig {
     algorithm: "oauth2",
     kind: "oauth",
     profile: (profile): AccountInfo => {
-      const format = profile.avatar.toString().startsWith("a_") ? "gif" : "png"
+      const avatar =
+        typeof profile.avatar === "string" && profile.avatar.length > 0
+          ? profile.avatar
+          : undefined
+      const format = avatar?.startsWith("a_") ? "gif" : "png"
 
       return {
         sub: profile.id as string,
         name: (profile.username as string) ?? (profile.global_name as string),
         email: profile.email as string,
-        picture: `https://cdn.discordapp.com/avatars/${profile.id}/${profile.avatar}.${format}`,
+        picture: avatar
+          ? `https://cdn.discordapp.com/avatars/${profile.id}/${avatar}.${format}`
+          : "",
       }
     },
   }

@@ -4,10 +4,11 @@ export const generateAPIKeysCollection = (
 ): CollectionConfig<"apiKeys"> => ({
   slug: "apiKeys",
   access: {
-    create: () => true,
-    delete: () => true,
-    read: () => true,
-    update: () => true,
+    admin: () => false,
+    create: () => false,
+    delete: () => false,
+    read: () => false,
+    update: () => false,
   },
   fields: [
     {

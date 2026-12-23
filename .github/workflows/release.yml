@@ -1,61 +1,53 @@
+# Every push to main runs this. With changesets waiting, it opens or updates the
+# "chore: version packages" PR. Without any, it publishes the version in
+# package.json if npm does not have it yet, then tags it and creates the release.
 name: Release
+
 on:
-  workflow_dispatch:
-    inputs:
-      release_type:
-        description: "Release type (major/minor/patch)"
-        required: true
-        default: "minor"
-        type: choice
-        options:
-          - major
-          - minor
-          - patch
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   release:
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      pull-requests: write
     steps:
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          version: 8
-
-      - name: Checkout source code
-        uses: actions/checkout@v2
-
-      - name: Install the dependencies
-        run: pnpm install
-
-      - name: Initialise the NPM config
-        run: pnpm config set //registry.npmjs.org/:_authToken $NPM_TOKEN
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Initialize Git user
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.12
+      - run: bun install --frozen-lockfile
+      # Publishing does not wait for the CI workflow, so check here first.
+      - run: bun run test
+      - run: bun run build
+      - run: node tests/exports.mjs && node tests/built.mjs
+      - name: Set git identity
         run: |
-          git config --global user.email "shubpramanik241@gmail.com"
           git config --global user.name "sourabpramanik"
-
-      - name: Log git status
-        run: git status
-
-      - name: Run release major
-        if: github.event.inputs.release_type == 'major'
-        run: pnpm release:major
+          git config --global user.email "shubpramanik241@gmail.com"
+      - uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
+        with:
+          publish: bun run release
+          version: bunx changeset version
+          title: "chore: version packages"
+          commit: "chore: version packages"
+          setupGitUser: false
         env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Run release minor
-        if: github.event.inputs.release_type == 'minor'
-        run: pnpm release:minor
-        env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Run release patch
-        if: github.event.inputs.release_type == 'patch'
-        run: pnpm release:patch
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: true

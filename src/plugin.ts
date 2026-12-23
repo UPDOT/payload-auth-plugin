@@ -41,12 +41,12 @@ import {
   PasswordAuthEndpointStrategy,
   EndpointsFactory,
   OAuthEndpointStrategy,
-  PasskeyEndpointStrategy,
   SessionEndpointStrategy,
 } from "./core/endpoints.js"
 import { formatSlug } from "./core/utils/slug.js"
 import { preflightCollectionCheck } from "./core/preflights/collections.js"
 import { generateAPIKeysCollection } from "./collection/auto-generates/APIKeys.js"
+import { isDefaultUsersCreateAccess } from "./collection/index.js"
 
 /**
  * Adds authentication to the Payload app.
@@ -109,6 +109,20 @@ interface PluginOptions {
   allowOAuthAutoSignUp?: boolean | undefined
 
   /**
+   * Allow verified provider emails to link to an existing user account.
+   *
+   * Only providers that explicitly report the address as verified can link.
+   * Unless Payload has verified the local user (`auth.verify`), linking removes
+   * their password, pending password resets and sessions, because someone else
+   * may have registered the address first. With `auth.useSessions` off, tokens
+   * issued before linking stay valid until they expire.
+   *
+   * @default false
+   *
+   */
+  allowVerifiedLink?: boolean | undefined
+
+  /**
    * Path to redirect upon successful signin, signups and etc
    *
    * Example: /dashboard or /admin or /profile
@@ -141,6 +155,7 @@ export const authPlugin =
       accountsCollectionSlug,
       providers,
       allowOAuthAutoSignUp,
+      allowVerifiedLink,
       useAdmin,
       successRedirectPath,
       errorRedirectPath,
@@ -170,23 +185,20 @@ export const authPlugin =
     )
 
     let oauthEndpoints: Endpoint[] = []
-    let passkeyEndpoints: Endpoint[] = []
     let passwordEndpoints: Endpoint[] = []
 
     if (Object.keys(oauthProviders).length > 0) {
       endpointsFactory.registerStrategy(
         "oauth",
-        new OAuthEndpointStrategy(oauthProviders),
+        new OAuthEndpointStrategy(oauthProviders, allowVerifiedLink ?? false),
       )
       oauthEndpoints = endpointsFactory.createEndpoints("oauth")
     }
 
     if (passkeyProvider) {
-      endpointsFactory.registerStrategy(
-        "passkey",
-        new PasskeyEndpointStrategy(),
+      console.warn(
+        `[payload-auth-plugin] Passkey authentication is disabled for plugin "${name}"; passkey routes will not be registered.`,
       )
-      passkeyEndpoints = endpointsFactory.createEndpoints("passkey")
     }
 
     if (passwordProvider) {
@@ -210,18 +222,51 @@ export const authPlugin =
       new SessionEndpointStrategy({ usersCollectionSlug }),
     )
     const sessionEndpoints = endpointsFactory.createEndpoints("session")
+    const existingCollections = config.collections ?? []
+    const adminUserCollectionSlug =
+      config.admin?.user ||
+      existingCollections.find((collection) => Boolean(collection.auth))
+        ?.slug
+    const collections = existingCollections.map((collection) => {
+      if (
+        collection.slug !== usersCollectionSlug ||
+        !collection.auth ||
+        !isDefaultUsersCreateAccess(collection.access?.create) ||
+        adminUserCollectionSlug === usersCollectionSlug ||
+        collection.endpoints === false
+      ) {
+        return collection
+      }
+      const firstRegisterDenial: Endpoint = {
+        path: "/first-register",
+        method: "post",
+        handler: () =>
+          Response.json(
+            { message: "Forbidden" },
+            { status: 403 },
+          ),
+      }
+      return {
+        ...collection,
+        endpoints: [firstRegisterDenial, ...(collection.endpoints ?? [])],
+      }
+    })
+    if (!collections.some((collection) => collection.slug === "apiKeys")) {
+      collections.push(generateAPIKeysCollection(existingCollections))
+    }
+    if (collections.some((collection) => collection.slug === name)) {
+      console.warn(
+        `[payload-auth-plugin] Plugin name "${pluginOptions.name}" formats to "${name}", which collides with an existing collection slug "${name}". Rename the plugin name, for example to "${name}-auth", to avoid route collisions.`,
+      )
+    }
     return {
       ...config,
       endpoints: [
         ...(config.endpoints ?? []),
         ...oauthEndpoints,
-        ...passkeyEndpoints,
         ...passwordEndpoints,
         ...sessionEndpoints,
       ],
-      collections: [
-        ...(config.collections || []),
-        { ...generateAPIKeysCollection(config.collections ?? []) },
-      ],
+      collections,
     }
   }

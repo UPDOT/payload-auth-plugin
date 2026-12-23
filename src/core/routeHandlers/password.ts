@@ -44,6 +44,7 @@ export function PasswordAuthHandlers(
         secret,
         successRedirectPath,
         errorRedirectPath,
+        providerConfig,
       )
     case "forgot-password":
       switch (stage) {
@@ -58,13 +59,12 @@ export function PasswordAuthHandlers(
         default:
           throw new InvalidAPIRequest()
       }
-    case "reset-password":
-      return ResetPassword(
-        `__${pluginType}-${APP_COOKIE_SUFFIX}`,
-        secret,
-        internal,
-        request,
-      )
+    case "reset-password": {
+      const cookieName = useAdmin
+        ? `${request.payload.config.cookiePrefix}-token`
+        : `__${pluginType}-${APP_COOKIE_SUFFIX}`
+      return ResetPassword(cookieName, secret, internal, request)
+    }
     default:
       throw new InvalidAPIRequest()
   }

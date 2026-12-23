@@ -28,13 +28,19 @@ Source: [`src/client/session.ts`](../src/client/session.ts) · [`src/client/refr
 
 ## Overview
 
-`payload-auth-plugin` uses **Payload's native cookie-based session mechanism**. After a successful authentication event (OAuth callback, password sign-in, or passkey verification), the plugin issues a signed session cookie via Payload's own session utilities. No external session store (Redis, database session table, etc.) is required.
+`payload-auth-plugin` uses **Payload's native cookie-based session mechanism**. After a successful authentication event (OAuth callback, password sign-in, or password sign-up with auto sign-in), the plugin issues a signed JWT session cookie. No external session store (Redis, database session table, etc.) is required.
 
-The session is:
+Two session modes are supported, controlled by the users collection's `auth.useSessions` setting:
 
-- **Stateless** — encoded in the cookie itself (signed JWT-style)
+- **`useSessions: true` (stored sessions)** — each sign-in adds a session record to the user. Session routes reload the user and require the token's `sid` to match a live stored session. Refresh extends that stored session; sign-out revokes only that session; password change and recovery revoke all stored sessions.
+- **`useSessions: false` (stateless tokens)** — the cookie is a signed token with no stored session. Sign-out and password change only clear/update the cookie; already issued tokens stay valid until they expire. Refresh re-signs the current user values with no stored session.
+
+Both modes are tested. Session tokens are:
+
+- **Signed** — signed with Payload's secret (`PAYLOAD_SECRET`)
 - **HTTP-only** — not accessible via `document.cookie` in the browser
 - **Scoped to a `name`** — each `authPlugin()` instance uses its own cookie, so multiple apps on the same domain don't interfere
+- **Lifetime-checked** — the signed lifetime (`exp - iat`) must not exceed the configured `tokenExpiration` (default 7200 seconds). Older or oversized tokens that exceed it are rejected with `401`; affected users must sign in again.
 
 ---
 
@@ -42,10 +48,11 @@ The session is:
 
 | Property | Value |
 |----------|-------|
-| **Name** | Derived from the plugin `name` (e.g. `payload-token` for admin, or a namespaced variant) |
-| **Type** | HTTP-only, signed |
-| **Scope** | Set on the Payload server domain |
-| **Lifetime** | Controlled by Payload's session configuration |
+| **Name** | Admin mode (`useAdmin: true`): `${cookiePrefix}-token`. Other instances: `__<name>-session-token`, where `<name>` is the formatted plugin `name` (e.g. `__app-session-token`) |
+| **Type** | HTTP-only, signed JWT |
+| **Scope** | Set on the Payload server domain; `Path=/` |
+| **Attributes** | When the users collection has `auth` configured, Payload collection cookie settings (`domain`, `secure`, `sameSite`) are used. Otherwise `HttpOnly`, `Path=/`, `SameSite=Lax`, and `Secure` when `serverURL` is HTTPS |
+| **Lifetime** | Controlled by the users collection `auth.tokenExpiration` in seconds (default 7200). Cookie expiry and JWT expiry match |
 
 Because the cookie is HTTP-only, you can only read session data via the Payload API endpoint — either by forwarding headers server-side or by making a fetch request client-side (the browser attaches the cookie automatically).
 
@@ -53,33 +60,33 @@ Because the cookie is HTTP-only, you can only read session data via the Payload 
 
 ## Session Payload
 
-When a session is valid, `getSession()` and `getClientSession()` return an `AuthPluginOutput` where `data` contains the user document from the Users collection:
+When a session is valid, `getSession()` and `getClientSession()` return an `AuthPluginOutput` where `data` contains only the authenticated user's id and email, as before:
 
 ```ts
 interface AuthPluginOutput {
   message: string
   kind: SuccessKind | ErrorKind
-  data: unknown       // cast to your user shape
+  data: {
+    isAuthenticated: true
+    user: { id: string | number; email: string }
+  }
   isSuccess: boolean
   isError: boolean
 }
 ```
 
-The `data` field is the full user document (minus sensitive fields like `hashedPassword`). Cast it to your own user type:
+Cast `session.data` to your expected shape:
 
 ```ts
-type SessionUser = {
-  id: string
-  email: string
-  first_name?: string
-  last_name?: string
-  role?: string
+type SessionData = {
+  isAuthenticated: boolean
+  user: { id: string; email: string }
 }
 
 const session = await adminAuthClient.getSession({ headers: await headers() })
 
 if (session.isSuccess) {
-  const user = session.data as SessionUser
+  const { user } = session.data as SessionData
   console.log(user.email)
 }
 ```
@@ -109,7 +116,7 @@ export default async function DashboardPage() {
     redirect('/admin/login')
   }
 
-  const user = session.data as User
+  const { user } = session.data as { user: User }
 
   return (
     <main>
@@ -137,7 +144,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const user = session.data as { id: string; email: string }
+  const { user } = session.data as { user: { id: string; email: string } }
 
   return NextResponse.json({ user })
 }
@@ -179,7 +186,9 @@ export function useSession(): SessionState {
         isSuccess: result.isSuccess,
         isError: result.isError,
         message: result.message,
-        user: result.isSuccess ? (result.data as User) : null,
+        user: result.isSuccess
+          ? ((result.data as { user?: User }).user ?? null)
+          : null,
       })
     })
   }, [])
@@ -254,7 +263,7 @@ export const config = {
 
 ## Refreshing the Session
 
-Call `refreshSession()` to extend the session's expiry without requiring the user to re-authenticate. This is useful for long-running dashboards or single-page apps.
+Call `refreshSession()` to extend the session's expiry without requiring the user to re-authenticate. With `useSessions: true`, refresh extends the stored session for that `sid` by `tokenExpiration` from now; it does not cap total session age or extend other sessions. With `useSessions: false`, it re-signs the current stored user identity for another `tokenExpiration`. If the stored session was revoked or expired, refresh fails without setting cookies. The re-signed token carries current `saveToJWT` values and current identity fields, not stale claims from the presented token.
 
 Source: [`src/client/refresh.ts`](../src/client/refresh.ts)
 
@@ -318,7 +327,7 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
 
 ## Sign-out
 
-Signing out clears the session cookie on the server and redirects the browser.
+Signing out clears the session cookie on the server and, when stored sessions are enabled, revokes only that token's stored session. Other sessions for the same user stay valid. A session can only change its own user's password; password change and recovery end all of the user's stored sessions. With `useSessions: false`, sign-out only clears the cookie and the already issued token stays valid until it expires.
 
 Source: [`src/client/signout.ts`](../src/client/signout.ts)
 
@@ -330,7 +339,7 @@ async signout(options?: { returnTo?: string }): Promise<AuthPluginOutput>
 
 | Option | Type | Description |
 |--------|------|-------------|
-| `returnTo` | `string` | Path to redirect to after the session is cleared. Defaults to the plugin's `errorRedirectPath`. |
+| `returnTo` | `string` | Path to redirect to after the session is cleared. If omitted, the endpoint returns a `200` JSON response with the cookie cleared instead of redirecting. |
 
 > `signout()` must be called from a Client Component. It sets `window.location.href` after the server clears the cookie. Calling it server-side throws `WrongClientUsage`.
 
@@ -461,7 +470,7 @@ Sign-out is also scoped — calling `adminAuthClient.signout()` only clears the 
      │     Issues session cookie         │
      │ ◄──────────────────────────────── │
      │  302 → successRedirectPath        │
-     │  Set-Cookie: session=<token>      │
+     │  Set-Cookie: <cookieName>=<token>│
      │                                   │
      │  6. Browser follows redirect      │
      │─────────────────────────────────► │
@@ -485,7 +494,7 @@ Sign-out is also scoped — calling `adminAuthClient.signout()` only clears the 
      │  GET /api/{name}/session/signout  │
      │ ◄──────────────────────────────── │
      │  302 → returnTo / errorRedirect   │
-     │  Set-Cookie: session=; Max-Age=0  │
+     │  Set-Cookie: <cookieName>=; ...  │
      │                                   │
 ```
 

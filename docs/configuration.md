@@ -17,6 +17,7 @@ Source: [`src/plugin.ts`](../src/plugin.ts) · Type: [`PluginOptions`](../src/pl
   - [accountsCollectionSlug](#accountscollectionslug)
   - [providers](#providers)
   - [allowOAuthAutoSignUp](#allowoauthautosignup)
+  - [allowVerifiedLink](#allowverifiedlink)
   - [successRedirectPath](#successredirectpath)
   - [errorRedirectPath](#errorredirectpath)
 - [Full Example](#full-example)
@@ -90,6 +91,8 @@ authPlugin({
 ```
 
 > **Important:** The `name` you use here must exactly match the first argument you pass to `new AuthClient(name)` on the client side.
+
+The formatted name must also be unique and must not collide with an existing collection slug. The plugin logs a warning when the formatted `name` matches a collection slug. Rename the plugin (for example to `<name>-auth`) and update the callback URLs registered with your OAuth providers and any client configuration.
 
 ---
 
@@ -177,7 +180,7 @@ The plugin uses this slug to:
 
 An array of provider configurations. At least one provider is required.
 
-Providers are imported from `payload-auth-plugin/providers`. The array may contain any mix of OAuth / OIDC providers, `PasswordProvider`, and `PasskeyAuthProvider`.
+Providers are imported from `payload-auth-plugin/providers`. The array may contain any mix of OAuth / OIDC providers, `PasswordProvider`, and `PasskeyAuthProvider`. `PasskeyAuthProvider` is still accepted but passkey routes are disabled; the plugin logs a warning and registers no passkey endpoints.
 
 ```ts
 import {
@@ -239,6 +242,14 @@ Source: [`src/types.ts`](../src/types.ts)
 | `algorithm` | `"oauth2"` | Fixed discriminant |
 | `kind` | `"oauth"` | Fixed discriminant |
 
+**`PasswordProviderConfig`** — returned by `PasswordProvider()`:
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `emailTemplates` | `{ forgotPassword: any }` | — | Recovery email template renderer |
+| `signupFields` | `readonly string[]` | `["name", "firstName", "lastName", "first_name", "last_name", "displayName"]` | Allowlist of scalar profile fields accepted from signup `userInfo`; replaces the default list |
+| `allowAdminSignup` | `boolean` | `false` | Allows password signup into the Payload admin user collection; enable only with a restricted access policy |
+
 ---
 
 ### `allowOAuthAutoSignUp`
@@ -253,12 +264,41 @@ When `true`, a new user record is automatically created the first time someone s
 
 When `false` (the default), only users who already exist in the Users collection can sign in via OAuth. New users attempting to sign in will be redirected to `errorRedirectPath`.
 
-> **Security note:** Enable this only when open registration is intentional. For admin panel auth, leave it `false` and pre-create admin user records manually.
+OAuth sign-up creates a user with `email` and `name` (plus a random Payload password when the users collection has `auth` enabled). It runs Payload validation and collection hooks. A required user field that the provider does not supply makes sign-up fail.
+
+> **Security note:** Enable this only when open registration is intentional. For admin panel auth, leave it `false` and pre-create admin user records manually. Earlier releases allowed arbitrary signup profile fields; audit existing users for unexpected privileged values or roles before relying on the new defaults.
 
 ```ts
 authPlugin({
   allowOAuthAutoSignUp: true,  // open registration
   // allowOAuthAutoSignUp: false, // invite-only (default)
+  // ...
+})
+```
+
+---
+
+### `allowVerifiedLink`
+
+| | |
+|---|---|
+| **Type** | `boolean` |
+| **Default** | `false` |
+| **Required** | No |
+
+Allows an OAuth/OIDC sign-in to link a provider account to an existing local user when the provider supplies **verified email evidence** for the same address. Default is `false`: an existing email with no matching provider account is refused.
+
+The provider evidence is checked server-side:
+
+- **OIDC** — validated ID token claims and the subject-matched UserInfo response must agree, and at least one must report `email_verified: true` for the accepted address. Conflicting addresses or flags fail closed. Synthetic addresses (providers using `emailDomain`) never link.
+- **OAuth2** — only Discord (`verified`), Auth0 (`email_verified`), JumpCloud (`email_verified`) and Twitch (`email_verified`) supply evidence. GitHub, Facebook, Atlassian and Apple OAuth2 never supply verification, so they cannot link by email even when this option is enabled.
+- **Local email matches** — email comparison is normalized (trimmed, lowercase). More than one matching local user fails closed.
+
+Linking an unverified local owner removes their password hash, salt, iterations, recovery state, Payload native reset fields and stored sessions, so the provider login is not added beside an existing password that still works. If the owner is verified by Payload (`auth.verify` and `_verified: true`), their plugin credentials are kept but native reset fields and stored sessions are still cleared. An unverified owner with another linked account is refused. Linking requires transaction support from the database adapter and fails closed when no transaction is available. With `auth.useSessions: false`, tokens issued before linking stay valid until they expire; rotate the signing secret if you need to invalidate them immediately.
+
+```ts
+authPlugin({
+  allowVerifiedLink: true, // default false
   // ...
 })
 ```
@@ -341,6 +381,7 @@ export default buildConfig({
       usersCollectionSlug: Users.slug,        // 'users'
       accountsCollectionSlug: Accounts.slug,  // 'accounts'
       allowOAuthAutoSignUp: false,            // admins must be pre-created
+      allowVerifiedLink: false,               // default: do not link by email
       successRedirectPath: '/admin',
       errorRedirectPath: '/admin/login',
       providers: [
@@ -362,6 +403,7 @@ export default buildConfig({
       usersCollectionSlug: Users.slug,
       accountsCollectionSlug: Accounts.slug,
       allowOAuthAutoSignUp: true,             // anyone can self-register
+      allowVerifiedLink: false,               // default: do not link by email
       successRedirectPath: '/dashboard',
       errorRedirectPath: '/auth/signin',
       providers: [
