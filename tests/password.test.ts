@@ -92,8 +92,15 @@ test("generic credentials and session-only updates", async (t) => {
   const again = await f.login()
   f.p.db.updateOne = updateOne
   a.equal(again.status, 302)
-  a.equal(writes.length, 1)
-  a.equal((writes[0].sessions as unknown[]).length, 2)
+  // The attempt counter writes on its own; only one write may carry sessions.
+  const sessionWrites = writes.filter((write) => "sessions" in write)
+  a.equal(sessionWrites.length, 1)
+  a.equal((sessionWrites[0].sessions as unknown[]).length, 2)
+  for (const write of writes)
+    if (write !== sessionWrites[0])
+      a.deepEqual(Object.keys(write).sort(), ["lockUntil", "loginAttempts"])
+  for (const name of ["loginAttempts", "lockUntil"])
+    a.ok(!(name in sessionWrites[0]), name)
   for (const name of [
     "hashedPassword",
     "hashSalt",
@@ -103,7 +110,7 @@ test("generic credentials and session-only updates", async (t) => {
     "verificationTokenExpire",
     "verificationCode",
   ])
-    a.ok(!(name in writes[0]), name)
+    a.ok(!(name in sessionWrites[0]), name)
 })
 
 test("existing plugin hashes use legacy salt and default iterations", async (t) => {

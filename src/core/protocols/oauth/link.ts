@@ -87,6 +87,9 @@ export async function linkVerifiedLocalAccount({
     typeof transactionID !== "string" &&
     typeof transactionID !== "number"
   ) {
+    payload.logger.warn(
+      "[payload-auth-plugin] Account linking requires database transaction support. Enable transactions in your database adapter (for example, configure transactionOptions for @payloadcms/db-sqlite) or leave allowVerifiedLink disabled.",
+    )
     throw new AuthenticationFailed()
   }
 

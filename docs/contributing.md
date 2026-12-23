@@ -129,7 +129,7 @@ To test your changes against a real Payload CMS project:
    pnpm dev
    ```
 
-You can also look at the [example project](https://github.com/authsmith/payload-auth-plugin/tree/main/examples/with-website) as a reference for a complete working setup.
+You can also look at the [example project](https://github.com/UPDOT/payload-auth-plugin/tree/main/examples/with-website) as a reference for a complete working setup.
 
 ---
 

@@ -1,5 +1,5 @@
 import { test, a, boot, email, password, pair, jwt } from "./h.js"
-import { flow } from "./flow.js"
+import { flow, assertOAuthFailure } from "./flow.js"
 import { DiscordAuthProvider } from "../src/providers/index.js"
 
 const discord = () =>
@@ -19,14 +19,21 @@ test("pre-registration", async (t) => {
     const enter = (verified) =>
       flow(t, f, "discord", { id: "9", email, verified, avatar: null })
     for (const flag of [false, undefined, "true"])
-      a.ok((await enter(flag)).status >= 400)
+      assertOAuthFailure(
+        await enter(flag),
+        "sign_in_denied",
+        "Sign-in was not allowed.",
+      )
     a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
     const r = await enter(true)
     if (!allowVerifiedLink) {
-      a.ok(r.status >= 400)
+      assertOAuthFailure(r, "sign_in_denied", "Sign-in was not allowed.")
       a.ok((await f.row()).hashedPassword)
       continue
     }
+    a.equal(r.status, 302)
+    a.equal(r.headers.get("location"), "https://app.test/ok")
+    a.ok(pair(r))
     a.equal(jwt(r).id, id)
     a.equal((await f.row()).hashedPassword, null)
     a.equal((await f.login()).status, 400)
@@ -85,7 +92,7 @@ test("ambiguous normalized email matches fail closed", async (t) => {
     verified: true,
     avatar: null,
   })
-  a.ok(r.status >= 400)
+  assertOAuthFailure(r, "sign_in_denied", "Sign-in was not allowed.")
   a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
   a.equal((await f.row()).hashedPassword, before.hashedPassword)
 })
@@ -98,13 +105,19 @@ test("linking without transaction support fails closed", async (t) => {
   })
   await f.signup()
   const before = await f.row()
+  const warn = t.mock.method(f.p.logger, "warn", () => {})
   const r = await flow(t, f, "discord", {
     id: "9",
     email,
     verified: true,
     avatar: null,
   })
-  a.ok(r.status >= 400)
+  assertOAuthFailure(r, "sign_in_denied", "Sign-in was not allowed.")
+  const warnings = warn.mock.calls
+    .map((call: any) => call.arguments.join(" "))
+    .join(" ")
+  a.match(warnings, /transactionOptions/)
+  a.doesNotMatch(warnings, new RegExp(email))
   a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
   a.equal((await f.row()).hashedPassword, before.hashedPassword)
 })
@@ -131,7 +144,7 @@ test("unverified owner with another binding is rejected before cleanup", async (
     verified: true,
     avatar: null,
   })
-  a.ok(r.status >= 400)
+  assertOAuthFailure(r, "sign_in_denied", "Sign-in was not allowed.")
   a.equal((await f.p.count({ collection: "accts" })).totalDocs, 1)
   const after = await f.row()
   a.equal(after.hashedPassword, before.hashedPassword)
@@ -167,6 +180,8 @@ test("linking clears unverified credentials, recovery and reset state", async (t
     avatar: null,
   })
   a.equal(r.status, 302)
+  a.equal(r.headers.get("location"), "https://app.test/ok")
+  a.ok(pair(r))
   const after = await f.row()
   for (const field of [
     "hashedPassword",
@@ -215,6 +230,8 @@ test("verified local owners keep credentials when linking", async (t) => {
     avatar: null,
   })
   a.equal(r.status, 302)
+  a.equal(r.headers.get("location"), "https://app.test/ok")
+  a.ok(pair(r))
   a.equal(jwt(r).id, id)
   const after = await f.row()
   for (const field of [
@@ -250,6 +267,8 @@ test("linking clears plugin credentials when collection auth is disabled", async
     avatar: null,
   })
   a.equal(r.status, 302)
+  a.equal(r.headers.get("location"), "https://app.test/ok")
+  a.ok(pair(r))
   a.equal(jwt(r).id, id)
   const after = await f.row()
   a.equal(after.hashedPassword, null)
@@ -281,6 +300,8 @@ test("local ownership counts as unverified unless verification is enabled", asyn
       avatar: null,
     })
     a.equal(r.status, 302)
+    a.equal(r.headers.get("location"), "https://app.test/ok")
+    a.ok(pair(r))
     const after = await f.row()
     a.equal(after.hashedPassword, null, `verify=${verifyEnabled}`)
     a.equal(after.hashSalt, null, `verify=${verifyEnabled}`)
@@ -304,7 +325,11 @@ test("linking never writes the unique verificationCode or matches substrings", a
       avatar: null,
     })
   for (const near of [email.slice(1), email.slice(0, -1), "%", "ada_example.org"])
-    a.ok((await enter(near)).status >= 400, near)
+    assertOAuthFailure(
+      await enter(near),
+      "sign_in_denied",
+      "Sign-in was not allowed.",
+    )
   a.equal((await f.p.count({ collection: "accts" })).totalDocs, 0)
 
   const writes: Record<string, unknown>[] = []
@@ -314,7 +339,10 @@ test("linking never writes the unique verificationCode or matches substrings", a
       writes.push({ ...(args.data as Record<string, unknown>) })
     return updateOne.call(this as never, args)
   } as typeof updateOne
-  a.equal((await enter(email)).status, 302)
+  const linked = await enter(email)
+  a.equal(linked.status, 302)
+  a.equal(linked.headers.get("location"), "https://app.test/ok")
+  a.ok(pair(linked))
   a.ok(writes.length > 0)
   a.ok(writes.every((write) => write.verificationCode !== null))
   a.equal((await f.row()).verificationCode, "obsolete-code")

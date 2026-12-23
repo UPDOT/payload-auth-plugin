@@ -193,13 +193,13 @@ export default buildConfig({
 })
 ```
 
-See the full [Setup Guide](./setup.md) and the [example project](https://github.com/authsmith/payload-auth-plugin/tree/main/examples/with-website).
+See the full [Setup Guide](./setup.md) and the [example project](https://github.com/UPDOT/payload-auth-plugin/tree/main/examples/with-website).
 
 ---
 
 ## Links
 
-- [GitHub Repository](https://github.com/authsmith/payload-auth-plugin)
+- [GitHub Repository](https://github.com/UPDOT/payload-auth-plugin)
 - [npm Package](https://www.npmjs.com/package/payload-auth-plugin)
 - [Changelog](../CHANGELOG.md)
 - [License (MIT)](../LICENSE)

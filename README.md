@@ -2,4 +2,4 @@
 
 # Documentation
 
-Please refer to the [documentations](https://authsmith.com/docs/plugins/payload) for the installation and usages.
+Please refer to the [documentation](https://github.com/UPDOT/payload-auth-plugin/tree/main/docs) for installation and usage.

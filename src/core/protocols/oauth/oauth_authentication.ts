@@ -89,6 +89,9 @@ async function _createUser({
     return null
   }
   if (!allowOAuthAutoSignUp) {
+    payload.logger.warn(
+      "[payload-auth-plugin] OAuth sign-in denied because no user matched and OAuth auto sign-up is disabled. Set allowOAuthAutoSignUp: true to create users automatically, or pre-create the user record.",
+    )
     return null
   }
 
@@ -213,25 +216,29 @@ export async function OAuthAuthentication(
         throw new AuthenticationFailed()
       }
       if (emailMatches.length === 1) {
-        userRecord =
-          account.canLink === true
-            ? await linkVerifiedLocalAccount({
-                request,
-                usersCollection: collections.usersCollection,
-                accountsCollection: collections.accountsCollection,
-                ownerId: emailMatches[0].id,
-                account: {
-                  issuer,
-                  sub,
-                  scope,
-                  name: name ?? "",
-                  picture: picture ?? "",
-                  access_token,
-                  refresh_token,
-                  expires_in,
-                },
-              })
-            : null
+        if (account.canLink === true) {
+          userRecord = await linkVerifiedLocalAccount({
+            request,
+            usersCollection: collections.usersCollection,
+            accountsCollection: collections.accountsCollection,
+            ownerId: emailMatches[0].id,
+            account: {
+              issuer,
+              sub,
+              scope,
+              name: name ?? "",
+              picture: picture ?? "",
+              access_token,
+              refresh_token,
+              expires_in,
+            },
+          })
+        } else {
+          payload.logger.warn(
+            "[payload-auth-plugin] OAuth sign-in refused because an existing user matches this email and account linking is disabled. Set allowVerifiedLink: true and ensure the provider supplies verified email evidence to link an existing account.",
+          )
+          userRecord = null
+        }
       } else {
         userRecord = await _createUser({
           email: normalizedEmail,

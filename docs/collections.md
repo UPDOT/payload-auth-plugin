@@ -47,7 +47,7 @@ import { withUsersCollection, withAccountCollection } from 'payload-auth-plugin/
 
 ## `withUsersCollection`
 
-Wraps a base `CollectionConfig` and injects authentication fields required by the plugin. The resulting collection is **not** a Payload `auth` collection — the plugin manages credentials itself.
+Wraps a base `CollectionConfig` and injects authentication fields required by the plugin. The wrapper does not turn on Payload `auth`; set it yourself if you need it. Plugin passwords are stored in the plugin's own fields either way.
 
 ### Signature
 
@@ -65,7 +65,7 @@ function withUsersCollection(
 
 **Returns** a fully resolved `CollectionConfig` with all plugin fields merged in.
 
-> **Important:** Do **not** set `auth: true` on the config you pass in. The plugin provides its own credential storage fields which conflict with Payload's built-in auth collection fields.
+> **Payload `auth`:** Turn on `auth` (`true` or an options object) for the collection used by the admin panel, or to set `tokenExpiration`, `cookies` and `useSessions`. Without it, sessions last 2 hours. Do not add your own fields named `salt` or `hash`; Payload reserves them. See [Session Management](./session-management.md).
 
 ### Injected Fields
 
