@@ -41,7 +41,6 @@ import {
   PasswordAuthEndpointStrategy,
   EndpointsFactory,
   OAuthEndpointStrategy,
-  PasskeyEndpointStrategy,
   SessionEndpointStrategy,
 } from "./core/endpoints.js"
 import { formatSlug } from "./core/utils/slug.js"
@@ -170,7 +169,6 @@ export const authPlugin =
     )
 
     let oauthEndpoints: Endpoint[] = []
-    let passkeyEndpoints: Endpoint[] = []
     let passwordEndpoints: Endpoint[] = []
 
     if (Object.keys(oauthProviders).length > 0) {
@@ -182,11 +180,9 @@ export const authPlugin =
     }
 
     if (passkeyProvider) {
-      endpointsFactory.registerStrategy(
-        "passkey",
-        new PasskeyEndpointStrategy(),
+      console.warn(
+        `[payload-auth-plugin] Passkey authentication is disabled for plugin "${name}"; passkey routes will not be registered.`,
       )
-      passkeyEndpoints = endpointsFactory.createEndpoints("passkey")
     }
 
     if (passwordProvider) {
@@ -210,18 +206,24 @@ export const authPlugin =
       new SessionEndpointStrategy({ usersCollectionSlug }),
     )
     const sessionEndpoints = endpointsFactory.createEndpoints("session")
+    const existingCollections = config.collections ?? []
+    const collections = [...existingCollections]
+    if (!collections.some((collection) => collection.slug === "apiKeys")) {
+      collections.push(generateAPIKeysCollection(existingCollections))
+    }
+    if (collections.some((collection) => collection.slug === name)) {
+      console.warn(
+        `[payload-auth-plugin] Plugin name "${pluginOptions.name}" formats to "${name}", which collides with an existing collection slug "${name}". Rename the plugin name, for example to "${name}-auth", to avoid route collisions.`,
+      )
+    }
     return {
       ...config,
       endpoints: [
         ...(config.endpoints ?? []),
         ...oauthEndpoints,
-        ...passkeyEndpoints,
         ...passwordEndpoints,
         ...sessionEndpoints,
       ],
-      collections: [
-        ...(config.collections || []),
-        { ...generateAPIKeysCollection(config.collections ?? []) },
-      ],
+      collections,
     }
   }
