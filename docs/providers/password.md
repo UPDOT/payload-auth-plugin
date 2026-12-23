@@ -28,13 +28,13 @@ Source: [`src/providers/password.ts`](../../src/providers/password.ts)
 
 `PasswordProvider` enables classic email + password authentication within your Payload app. It handles:
 
-- **Sign-up** — creates a new User document and optionally signs the user in immediately
+- **Sign-up** — creates a new User document from an allowlisted set of declared scalar profile fields and optionally signs the user in immediately
 - **Sign-in** — validates credentials and issues a session cookie
-- **Forgot password** — sends a one-time recovery code to the user's email address
-- **Recover password** — accepts the recovery code and sets a new password
-- **Reset password** — directly resets a password when you already know both the email and the new value
+- **Forgot password** — sends a 43-character, 15-minute, single-use recovery token to the user's email address
+- **Recover password** — accepts the recovery token and a new password, clearing recovery state and stored sessions
+- **Reset password** — changes the password of the signed-in user when you know the current password
 
-Unlike OAuth providers, `PasswordProvider` stores credentials (hashed with PBKDF2) directly in the Users collection via the fields injected by `withUsersCollection`.
+Unlike OAuth providers, `PasswordProvider` stores credentials (hashed with PBKDF2) directly in the Users collection via the fields injected by `withUsersCollection`. Password hashes created by 0.6.x with a legacy `salt` field and no iterations still verify; missing iterations default to 600000.
 
 **Protocol:** Credential-based
 **Provider ID:** `password`
@@ -95,12 +95,20 @@ export default buildConfig({
           emailTemplates: {
             forgotPassword: renderForgotPasswordEmail,
           },
+          // Optional: replaces the default list of allowed signup profile fields.
+          // signupFields: ['first_name', 'last_name', 'bio'],
+          // Optional: default false. Blocks password signup for the Payload admin collection.
+          // allowAdminSignup: false,
         }),
       ],
     }),
   ],
 })
 ```
+
+> `signupFields` replaces the default list (`name`, `firstName`, `lastName`, `first_name`, `last_name`, `displayName`); it does not extend it. List every custom safe field your signup form sends.
+
+> Password signup into the collection configured as Payload's admin user collection (`config.admin.user`) is refused with `403` unless `allowAdminSignup: true`. Enable it only with a restricted access policy.
 
 ---
 
@@ -170,14 +178,25 @@ export default function SignUpPage() {
 | `email` | `string` | Yes | The new user's email address. Must be unique. |
 | `password` | `string` | Yes | The plaintext password. Hashed server-side with PBKDF2 before storage. |
 | `allowAutoSignin` | `boolean` | No | If `true`, a session cookie is issued immediately after registration. Defaults to `false`. |
-| `userInfo` | `Record<string, unknown>` | No | Extra fields to write to the User document on creation (e.g. `first_name`, `last_name`). Keys must match fields defined on your Users collection. |
+| `userInfo` | `Record<string, unknown>` | No | Extra fields to write to the User document on creation. Only declared scalar fields allowed by `signupFields` (or the default list) are accepted. Reserved identity, auth, role, permission, verification and session keys, nested objects, arrays and prototype paths are rejected. |
+
+**Profile validation:**
+
+- Default allowed keys: `name`, `firstName`, `lastName`, `first_name`, `last_name`, `displayName`.
+- With defaults, accepted fields must be declared as `text` or `textarea` on the users collection.
+- Setting `signupFields` replaces the list. With a custom list, accepted fields must be declared as `text`, `textarea`, `number`, `checkbox`, `select`, `radio` or `date`.
+- Values must be scalar (`string`, `number`, `boolean` or `null`).
+- Reserved keys (and prefixes such as `verification`, `verify`, `resetPassword`) are always refused, even if listed.
+- Upgrading apps that send custom fields such as `bio` must add every custom field they send to `signupFields` (and keep any default keys they still send in that list).
+- Password signup into the Payload admin user collection returns `403` unless `allowAdminSignup: true`.
 
 **Possible error kinds:**
 
 | Kind | Meaning |
 |------|---------|
 | `Conflict` | A user with this email already exists |
-| `BadRequest` | Missing or invalid payload |
+| `BadRequest` | Missing or invalid payload, or a rejected/undeclared profile field |
+| `NotAuthorized` | Signup into the admin user collection is disabled |
 | `InternalServer` | Unexpected server error |
 
 ---
@@ -203,7 +222,7 @@ export default function SignInPage() {
 
     if (result.isError) {
       console.error(result.message)
-      // result.kind === 'NotAuthenticated' means wrong email or password
+      // Unknown email and wrong password both return BadRequest (400) with the same body
     }
   }
 
@@ -228,9 +247,9 @@ export default function SignInPage() {
 
 | Kind | Meaning |
 |------|---------|
-| `NotAuthenticated` | Invalid email or password |
-| `NotFound` | No account found with that email |
-| `BadRequest` | Missing or invalid payload |
+| `BadRequest` | Invalid email or password, or missing/invalid payload |
+
+Unknown email no longer returns `404`: it returns `400` with the same response body as a wrong password, so sign-in does not reveal whether an email exists.
 
 ---
 
@@ -240,10 +259,12 @@ export default function SignInPage() {
 
 This is a two-step flow:
 
-1. **Step 1** — user submits their email; the plugin generates a one-time verification code and emails it to them.
-2. **Step 2** — user submits the code and their new password; the plugin validates the code and updates the password.
+1. **Step 1** — user submits their email; the plugin generates a random 43-character recovery token and emails a recovery link. The response is always `201` for unknown and known addresses, and at most one email is sent per user per minute.
+2. **Step 2** — user submits the token and their new password within 15 minutes; the plugin validates the token, updates the password and clears recovery state and all stored sessions. The token is single use; single-use is atomic on database adapters that honour `options.atomic`.
 
-**Step 1 — request a recovery code:**
+The 43-character token is impractical to type. Email a fragment link (for example `/auth/recover-password#code=<token>`), read and strip the fragment on page load, and submit `{ code, password }`. Older six-digit recovery rows are rejected; ask users to request a fresh recovery link.
+
+**Step 1 — request a recovery link:**
 
 ```tsx
 // src/app/auth/forgot-password/page.tsx
@@ -283,20 +304,26 @@ export default function ForgotPasswordPage() {
 }
 ```
 
-**Step 2 — submit the code and new password:**
+**Step 2 — submit the token and new password:**
 
-The verification code is typically included in the recovery email as a query parameter (e.g. `?code=abc123`). Read it from the URL and pass it to `recoverPassword`.
+The recovery email should link to a page with the token in the URL fragment (for example `#code=<token>`). Read the fragment on load and remove it from the address bar before submitting. Do not put the token in a query string. Tokens expire after 15 minutes and work once.
 
 ```tsx
 // src/app/auth/recover-password/page.tsx
 'use client'
-import { useSearchParams, useRouter } from 'next/navigation'
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { appAuthClient } from '@/lib/auth'
 
 export default function RecoverPasswordPage() {
-  const params = useSearchParams()
-  const code = params.get('code') ?? ''
+  const [code, setCode] = useState('')
   const router = useRouter()
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.slice(1))
+    setCode(params.get('code') ?? '')
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [])
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -312,7 +339,7 @@ export default function RecoverPasswordPage() {
     }
     if (result.isError) {
       console.error(result.message)
-      // result.kind === 'BadRequest' means the code is invalid or expired
+      // BadRequest (400) means the token is invalid, expired, reused or an old six-digit row
     }
   }
 
@@ -331,31 +358,43 @@ export default function RecoverPasswordPage() {
 |-------|------|----------|-------------|
 | `email` | `string` | Yes | The email address associated with the account. |
 
+Forgot-password always returns `201`, even for unknown emails, and never reveals whether an account exists.
+
 **`PasswordRecoverPayload` fields:**
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `code` | `string` | Yes | The one-time verification code from the recovery email. |
+| `code` | `string` | Yes | The 43-character single-use recovery token from the recovery link. |
 | `password` | `string` | Yes | The new plaintext password to set. |
 
 ---
+
+### Reset Password
+
+`resetPassword({ email, currentPassword, newPassword })` is a separate flow from recovery. It does not use a recovery token, but it requires a signed-in session cookie for that user and verifies `currentPassword` before changing the password. A session can only change its own user's password. Success returns `201`, clears outstanding recovery state and native Payload reset fields, and ends all stored sessions for that user. With `auth.useSessions: false`, already issued tokens remain valid until they expire.
+
+```ts
+const result = await appAuthClient.resetPassword({
+  email: 'user@example.com',
+  currentPassword: 'current-password',
+  newPassword: 'new-secure-password',
+})
+if (result.isError) console.error(result.message)
+```
 
 ## Email Templates
 
 ### Forgot Password Template
 
-The `emailTemplates.forgotPassword` function is called by the plugin when the forgot-password flow is initiated. It receives a context object and must return a value that your Payload email adapter can send (typically an HTML string or a React Email component).
+The `emailTemplates.forgotPassword` function is called by the plugin when the forgot-password flow is initiated. It receives only `{ verificationCode }` (the 43-character recovery token) and must return a value that your Payload email adapter can send (typically an HTML string or a React Email component).
 
 ```ts
 type ForgotPasswordEmailContext = {
   verificationCode: string
-  verificationLink: string  // pre-built link including the code as a query param
-  user: {
-    email: string
-    [key: string]: unknown
-  }
 }
 ```
+
+The token is valid for 15 minutes and single use. Build a fragment link from your app URL and pass the token in `#code=...`; do not ask users to type the 43-character value.
 
 **Example using React Email:**
 
@@ -367,31 +406,24 @@ import {
 
 interface ForgotPasswordEmailProps {
   verificationCode: string
-  verificationLink: string
-  user: { email: string }
 }
 
-export function ForgotPasswordEmail({
-  verificationCode,
-  verificationLink,
-  user,
-}: ForgotPasswordEmailProps) {
+export function ForgotPasswordEmail({ verificationCode }: ForgotPasswordEmailProps) {
+  const appURL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://app.example.com'
+  const recoveryLink = `${appURL}/auth/recover-password#code=${verificationCode}`
   return (
     <Html>
       <Preview>Reset your password</Preview>
       <Body style={{ fontFamily: 'sans-serif' }}>
         <Container>
           <Heading>Reset your password</Heading>
-          <Text>Hi {user.email},</Text>
           <Text>
-            Click the button below to reset your password. This link expires in 1 hour.
+            Click the button below to reset your password. This link expires in 15 minutes
+            and works once.
           </Text>
-          <Button href={verificationLink}>
+          <Button href={recoveryLink}>
             Reset Password
           </Button>
-          <Text style={{ color: '#666', fontSize: '14px' }}>
-            Or copy this code: <strong>{verificationCode}</strong>
-          </Text>
           <Text style={{ color: '#666', fontSize: '12px' }}>
             If you didn't request a password reset, you can safely ignore this email.
           </Text>
@@ -428,10 +460,12 @@ PasswordProvider({
 
 `PasswordProvider` accepts a single config object:
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `emailTemplates` | `object` | Yes | Object containing email template functions. |
-| `emailTemplates.forgotPassword` | `function` | Yes | Called when the forgot-password flow is initiated. Receives a context object (see [Email Templates](#email-templates)) and must return the email content in a format your Payload email adapter accepts. |
+| Field | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `emailTemplates` | `object` | Yes | — | Object containing email template functions. |
+| `emailTemplates.forgotPassword` | `function` | Yes | — | Called when the forgot-password flow is initiated. Receives `{ verificationCode }` and must return the email content in a format your Payload email adapter accepts. |
+| `signupFields` | `readonly string[]` | No | `['name', 'firstName', 'lastName', 'first_name', 'last_name', 'displayName']` | Allowlist of declared scalar profile fields accepted from signup `userInfo`. Replaces the default list; does not extend it. Reserved keys are always refused. |
+| `allowAdminSignup` | `boolean` | No | `false` | Allows password signup into Payload's admin user collection. Enable only with a restricted access policy. |
 
 ---
 
@@ -443,9 +477,9 @@ PasswordProvider({
 |--------|------|-------------|
 | `POST` | `/api/{name}/auth/signup` | Create a new user account |
 | `POST` | `/api/{name}/auth/signin` | Sign in with email and password |
-| `POST` | `/api/{name}/auth/forgot-password?stage=init` | Request a password recovery code via email |
-| `POST` | `/api/{name}/auth/forgot-password?stage=verify` | Verify the recovery code and set a new password |
-| `POST` | `/api/{name}/auth/reset-password` | Reset a password directly (no code required) |
+| `POST` | `/api/{name}/auth/forgot-password?stage=init` | Request a password recovery link (201 always; at most one email per minute) |
+| `POST` | `/api/{name}/auth/forgot-password?stage=verify` | Verify the 43-character recovery token and set a new password |
+| `POST` | `/api/{name}/auth/reset-password` | Change the signed-in user's password using `{ email, currentPassword, newPassword }` |
 
 Where `{name}` is the `name` you passed to `authPlugin()`.
 
@@ -462,6 +496,8 @@ Where `{name}` is the `name` you passed to `authPlugin()`.
   emailTemplates: {
     forgotPassword: renderForgotPasswordEmail,
   },
+  signupFields: undefined, // or a readonly string[] that replaces the default list
+  allowAdminSignup: undefined, // false by default
 }
 ```
 

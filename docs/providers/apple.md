@@ -264,6 +264,7 @@ Returns an `OAuth2ProviderConfig`:
 - **No localhost redirect URIs** — Apple does not allow `localhost` in redirect URIs. Use a tunnelling solution during development.
 - **Name only available on first sign-in** — Apple sends the user's name and email only during the very first authorization. Subsequent sign-ins only provide the `sub`.
 - **`client_secret` is a JWT** — Apple's client secret is not a static string. It is a signed JWT generated from your private key. Refer to the [Apple developer documentation](https://developer.apple.com/documentation/sign_in_with_apple/generate_and_validate_tokens) for how to generate it.
+- **`AppleOAuth2Provider` and verified linking** — the plain OAuth 2.0 variant does not supply verified email evidence for account linking, so `allowVerifiedLink` cannot link it to an existing email address.
 
 ---
 

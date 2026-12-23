@@ -2,6 +2,61 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.14] - 2026-12-23
+
+This release fixes several security problems in sign-up, password recovery, sessions, account linking and default collection access. **Everyone should upgrade.** There is no database migration, and the `payload` peer range is still `^3.0.0`.
+
+Tested on SQLite with Payload 3.97.0 and 3.48.0. MongoDB support was checked by reading the adapter's source, not by running it.
+
+### ⬆️ Before You Upgrade
+
+- **Set your own access rules if you relied on the defaults.** See "Default access" below.
+- **List your custom sign-up fields.** `userInfo` accepts only `name`, `firstName`, `lastName`, `first_name`, `last_name` and `displayName`. If you send anything else, set `PasswordProvider({ signupFields: [...] })`. Your list replaces the default one.
+- **Update password recovery emails.** The code is now a 43-character token, valid for 15 minutes and usable once. Send it as a link with the token in the URL fragment (`#code=...`), remove it from the address bar on load, and submit `{ code, password }`. Codes sent before the upgrade stop working.
+- **Update `resetPassword()` calls.** It now takes `{ email, currentPassword, newPassword }` and only changes the signed-in user's own password.
+- **Expect some users to sign in again.** Tokens that last longer than your `tokenExpiration` are rejected. If other services accept your Payload tokens, consider rotating `PAYLOAD_SECRET`.
+- **Review existing users for roles or values they should not have.** Earlier versions accepted any profile field at sign-up.
+- **Remove `PasskeyAuthProvider`.** Passkeys are disabled in this release, and existing passkey accounts cannot sign in.
+- **Check for a name clash.** If the plugin warns that its `name` matches a collection slug, rename the plugin and update your provider callback URLs and client.
+- **Microsoft Entra accounts with an old issuer URL (#143)** no longer match. See [Microsoft Entra](docs/providers/microsoft-entra.md#upgrading-from-old-issuer-urls).
+
+### 🔒 Security
+
+- **Default access:** users can read only their own record, and only users of the admin panel collection can manage other users. The accounts and generated `apiKeys` collections are closed to everyone, admins included. Access rules you set replace the defaults key by key.
+- **Sign-up:** unlisted, nested and reserved fields are refused with `400`. Sign-up into the admin panel collection is refused with `403` unless you set `allowAdminSignup: true`.
+- **Password recovery:** tokens are random, stored only as a hash and single use, with at most one email a minute.
+- **Account linking:** an OAuth login no longer attaches to an existing user just because the email matches. Set `allowVerifiedLink: true` to allow it when the provider confirms the email is verified.
+- **OAuth accounts** are matched by provider and subject together, so the same ID from two providers cannot be mixed up.
+- **Sessions:** session routes check that the user and the stored session still exist. Signing out ends that session, and changing or recovering a password ends all of them. With `auth.useSessions: false`, tokens already issued stay valid until they expire.
+- **Claims** are readable only by the user they belong to, unless you set your own access on the `claims` field.
+- **Sign-in and forgot-password** no longer reveal whether an email has an account.
+
+### 🐛 Bug Fixes
+
+- Password sign-in and password changes work again.
+- Sessions work on Payload 3.90 and later (#160).
+- Session lifetime follows `auth.tokenExpiration` (#154), and cookies follow your collection's cookie settings.
+- Sessions created by OAuth sign-in work with the session routes.
+- OAuth sign-in no longer locks up when database transactions are on, and failures roll back cleanly.
+- OAuth claims are saved again and available on `req.user` (#161).
+- GitHub sign-in works and saves the avatar. Discord sign-in works for users without an avatar.
+- Additional scopes are applied to OAuth2 providers.
+- Several plugin instances can be used together.
+- The package's TypeScript types resolve correctly.
+
+### 📝 Other Behaviour Changes
+
+- OAuth sign-up runs your collection's validation and hooks, so it fails if a required field is missing from the provider's data.
+- New GitHub users with a private email cannot sign up. Existing ones can still sign in.
+- Sign-in with an unknown email returns `400` instead of `404`, and forgot-password always returns `201`.
+- Refreshing a session extends it and keeps your `saveToJWT` fields up to date.
+- GitHub, Facebook, Atlassian and Apple's OAuth2 provider never confirm that an email is verified, so they cannot use `allowVerifiedLink`.
+- Linking removes the existing password, pending resets and sessions unless Payload has verified that user's email. It needs a database with transaction support.
+
+### 🙏 Thanks
+
+@ahmad-firearmland (#160), @smakman (#154), @FredDeadRedemption (#161) and @ligong (#158).
+
 ## [0.7.13] - 2026-05-18
 
 ### 🐛 Bug Fixes
@@ -90,15 +145,15 @@ All notable changes to this project will be documented in this file.
 
 ### 🚀 Features
 
-- *(oauth)* Add support for additional scope in oauth flow
-- *(oauth)* Add additionalScope parameter to OAuthHandlers
-- *(oauth)* Add refresh_token and expires_in fields to oauth flow
+- _(oauth)_ Add support for additional scope in oauth flow
+- _(oauth)_ Add additionalScope parameter to OAuthHandlers
+- _(oauth)_ Add refresh_token and expires_in fields to oauth flow
 - Added claims to users
 - Using ciamlogin.com instead of .microsoftonline.com as the latter only supports work and school accounts. Microsoft Entra uses ciamlogin.com for everything
 
 ### 🐛 Bug Fixes
 
-- *(password)* Correct typo in variable name isVerified
+- _(password)_ Correct typo in variable name isVerified
 - Add support for payload auth cookie settings to be added to the token.
 - Missing claims:w
 

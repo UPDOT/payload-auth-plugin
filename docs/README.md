@@ -1,8 +1,8 @@
 # payload-auth-plugin
 
-> Authentication plugin for [Payload CMS](https://payloadcms.com) — OAuth 2.0, OIDC, Password, and Passkey support out of the box.
+> Authentication plugin for [Payload CMS](https://payloadcms.com) — OAuth 2.0, OIDC, and Password support out of the box.
 
-**Version:** 0.7.6 · **License:** MIT · **Payload:** >= 3.0.0
+**Version:** 0.7.14 · **License:** MIT · **Payload:** >= 3.0.0
 
 [![npm](https://img.shields.io/npm/v/payload-auth-plugin)](https://www.npmjs.com/package/payload-auth-plugin)
 [![license](https://img.shields.io/npm/l/payload-auth-plugin)](../LICENSE)
@@ -25,7 +25,7 @@
 
 ## Overview
 
-`payload-auth-plugin` extends Payload CMS's built-in authentication system to support multiple authentication strategies — OAuth 2.0, OIDC, Password, and Passkey — while staying true to Payload's own conventions and standards.
+`payload-auth-plugin` extends Payload CMS's built-in authentication system to support multiple authentication strategies — OAuth 2.0, OIDC, and Password — while staying true to Payload's own conventions and standards.
 
 The plugin is designed for minimal configuration. Adding a new social login provider, for example, requires only a few lines of code in `payload.config.ts`. The same plugin instance handles **both admin panel authentication and any number of frontend applications**, each isolated by a unique `name`.
 
@@ -48,7 +48,7 @@ User → Provider (Google, GitHub, etc.)
 ```
 
 1. The plugin registers catch-all API endpoints in Payload for each enabled authentication strategy.
-2. Incoming requests are routed to the appropriate handler (OAuth, Password, Passkey, Session).
+2. Incoming requests are routed to the appropriate handler (OAuth, Password, Session).
 3. After successful authentication the plugin upserts an **Account** document (linked to a **User**), then creates a Payload session cookie.
 4. The `AuthClient` class (client-side) provides typed helpers for triggering these flows from React/Next.js components.
 
@@ -75,14 +75,14 @@ For every enabled authentication strategy, the plugin registers Payload API endp
 
 | Strategy | Path pattern |
 |----------|-------------|
-| OAuth (authorize) | `GET /api/{name}/oauth/authorize/:provider` |
+| OAuth (authorization) | `GET /api/{name}/oauth/authorization/:provider` |
 | OAuth (callback) | `GET /api/{name}/oauth/callback/:provider` |
 | Password sign-in | `POST /api/{name}/auth/signin` |
 | Password sign-up | `POST /api/{name}/auth/signup` |
 | Forgot password | `POST /api/{name}/auth/forgot-password?stage=init` |
 | Recover password | `POST /api/{name}/auth/forgot-password?stage=verify` |
 | Reset password | `POST /api/{name}/auth/reset-password` |
-| Passkey | `POST /api/{name}/passkey/:resource` |
+| Passkey | Disabled in 0.7.14; no routes are registered |
 | Get session | `GET /api/{name}/session/user` |
 | Sign out | `GET /api/{name}/session/signout` |
 | Refresh session | `GET /api/{name}/session/refresh` |
@@ -91,7 +91,7 @@ Source: [`src/core/endpoints.ts`](../src/core/endpoints.ts)
 
 ### Session
 
-The plugin uses **Payload's native cookie-based session** mechanism. No external session store is needed. Sessions are issued as signed cookies after successful authentication and are readable server-side (via request headers) or client-side (via the `AuthClient` helper).
+The plugin uses **Payload's native cookie-based session** mechanism. Sessions are issued as signed, HTTP-only JWT cookies after successful authentication. Stored sessions (`auth.useSessions: true`) are read from the user record; stateless tokens (`auth.useSessions: false`) are verified from the signed cookie and remain valid until they expire. Both modes are supported. The session endpoint is readable server-side (via request headers) or client-side (via the `AuthClient` helper) and returns only the user id and email.
 
 ---
 
@@ -123,7 +123,7 @@ The plugin uses **Payload's native cookie-based session** mechanism. No external
 | Provider | Import |
 |----------|--------|
 | [Password](./providers/password.md) | `PasswordProvider` |
-| [Passkey ⚠️ experimental](./providers/passkey.md) | `PasskeyAuthProvider` |
+| [Passkey — disabled](./providers/passkey.md) | `PasskeyAuthProvider` (no routes; logs a warning) |
 
 All providers are imported from `payload-auth-plugin/providers`.
 

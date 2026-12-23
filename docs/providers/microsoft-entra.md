@@ -16,6 +16,7 @@ Source: [`src/providers/oidc/microsoft-entra.ts`](../../src/providers/oidc/micro
 - [Default Scope](#default-scope)
 - [Tenant Types](#tenant-types)
 - [Returns](#returns)
+- [Upgrading From Old Issuer URLs](#upgrading-from-old-issuer-urls)
 
 ---
 
@@ -25,7 +26,7 @@ Source: [`src/providers/oidc/microsoft-entra.ts`](../../src/providers/oidc/micro
 
 **Protocol:** OIDC
 **Callback ID:** `msft-entra`
-**Default scope:** `openid profile email`
+**Default scope:** `openid profile email offline_access`
 
 ---
 
@@ -162,22 +163,23 @@ The plugin validates the OIDC tokens using the tenant's discovery document, upse
 |-------|------|----------|-------------|
 | `client_id` | `string` | Yes | Application (client) ID from the Azure app registration overview page. |
 | `client_secret` | `string` | Yes | Client secret value from **Certificates & secrets**. |
-| `tenant_id` | `string` | Yes | Directory (tenant) ID from the Azure app registration overview page. Used to construct the tenant-specific OIDC issuer URL (`https://login.microsoftonline.com/{tenant_id}/v2.0`). |
+| `tenant_id` | `string` | Yes | Directory (tenant) ID from the Azure app registration overview page. Used to construct the tenant-specific OIDC issuer URL (`https://{tenant_id}.ciamlogin.com/{tenant_id}/v2.0`). |
 | `client_auth_type` | `'client_secret_basic' \| 'client_secret_post'` | No | Token endpoint authentication method. Defaults to Microsoft's standard (`client_secret_post`). |
 | `params` | `Record<string, string>` | No | Extra query parameters appended to the authorization request URL. |
-| `overrideScope` | `string` | No | Replace the default scope (`openid profile email`) with a custom scope string. |
+| `overrideScope` | `string` | No | Replace the default scope (`openid profile email offline_access`) with a custom scope string. |
 
 ---
 
 ## Default Scope
 
 ```
-openid profile email
+openid profile email offline_access
 ```
 
 - `openid` — enables OIDC token issuance
 - `profile` — grants access to the user's basic profile claims (name, picture, etc.)
 - `email` — grants access to the user's email address
+- `offline_access` — requests a refresh token
 
 To request Microsoft Graph API scopes (e.g. for accessing calendar or mail), use `overrideScope`:
 
@@ -251,8 +253,8 @@ MicrosoftEntraAuthProvider({
   name: 'Microsoft Entra',
   algorithm: 'oidc',
   kind: 'oauth',
-  issuer: `https://login.microsoftonline.com/${tenant_id}/v2.0`,
-  scope: 'openid profile email',  // or overrideScope
+  issuer: `https://${tenant_id}.ciamlogin.com/${tenant_id}/v2.0`,
+  scope: 'openid profile email offline_access',  // or overrideScope
   client_id: '...',
   client_secret: '...',
   profile: (profile) => ({
@@ -264,10 +266,10 @@ MicrosoftEntraAuthProvider({
 }
 ```
 
-The `issuer` is constructed from the `tenant_id` you provide. Microsoft publishes its OIDC discovery document at:
+The `issuer` is constructed from the `tenant_id` you provide as `https://{tenant_id}.ciamlogin.com/{tenant_id}/v2.0`. Microsoft publishes its OIDC discovery document at:
 
 ```
-https://login.microsoftonline.com/{tenant_id}/v2.0/.well-known/openid-configuration
+https://{tenant_id}.ciamlogin.com/{tenant_id}/v2.0/.well-known/openid-configuration
 ```
 
 **`AccountInfo` fields populated from Microsoft Entra:**
@@ -280,6 +282,18 @@ https://login.microsoftonline.com/{tenant_id}/v2.0/.well-known/openid-configurat
 | `picture` | `picture` | URL of the user's profile photo (if available) |
 
 > Microsoft Entra's `sub` claim is unique per user **per application**. The same user will have different `sub` values in different app registrations. If you need a globally stable ID across apps, request the `oid` claim via the `params` field or by adding it to your token claims configuration in the app manifest.
+
+---
+
+## Upgrading From Old Issuer URLs
+
+Accounts created by older releases may store an old Entra issuer URL (for example an issuer using `login.microsoftonline.com`) as `issuerName`. Account matching requires both `issuerName` and `sub`, so those accounts no longer match the current Microsoft issuer.
+
+For affected users:
+
+- Offer sign-in with an existing password or another linked provider, or support-assisted recovery.
+- Do not match or merge accounts on `sub` alone.
+- If you correct an account row, verify the provider tenant and subject against authoritative history first. Correct only that row's `issuerName` to the current issuer. Before writing, check for an existing `(issuerName, sub)` pair conflict so you do not create a duplicate binding. Never fall back to `sub` alone.
 
 ---
 

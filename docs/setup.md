@@ -99,11 +99,11 @@ export const Users: CollectionConfig = withUsersCollection({
 | `hashedPassword` | `text` | Hashed password (password auth) |
 | `hashSalt` | `text` | Salt used during hashing |
 | `hashIterations` | `number` | Iteration count for hashing |
-| `verificationCode` | `text` | One-time code for email verification / password recovery |
-| `verificationHash` | `text` | Hash of the verification code |
-| `verificationTokenExpire` | `number` | Expiry timestamp for the verification token |
-| `verificationKind` | `text` | Kind of verification (`forgotPassword`, etc.) |
-| `claims` | `json` | Arbitrary claims attached to the user |
+| `verificationCode` | `text` | Legacy verification field; keep for compatibility, not used for new recovery tokens |
+| `verificationHash` | `text` | HMAC hash of the current recovery token |
+| `verificationTokenExpire` | `number` | Expiry timestamp for the recovery token |
+| `verificationKind` | `text` | Kind of verification (`PASSWORD_RESTORE_V2`) |
+| `claims` | `json` | OAuth/OIDC claims attached to the user (owner-only read by default, admins included) |
 | `email` | `email` | Added automatically if no `email`-type field is present in your config |
 
 ### 2.2. Accounts Collection
@@ -137,7 +137,7 @@ export const Accounts: CollectionConfig = withAccountCollection(
 | `access_token` | `text` | OAuth access token |
 | `refresh_token` | `text` | OAuth refresh token |
 | `expires_in` | `number` | Token expiry (seconds) |
-| `passkey` | `group` | Passkey credential data (shown only for passkey accounts) |
+| `passkey` | `group` | Passkey credential data (shown only for passkey accounts; passkey sign-in is disabled in this release) |
 
 ### 2.3. Cleanup Hook (optional)
 
@@ -193,6 +193,7 @@ export default buildConfig({
       successRedirectPath: '/admin',
       errorRedirectPath: '/admin/login',
       allowOAuthAutoSignUp: true,
+      allowVerifiedLink: false, // default: existing emails are not linked
       providers: [
         GoogleAuthProvider({
           client_id: process.env.GOOGLE_CLIENT_ID!,
@@ -302,6 +303,7 @@ authPlugin({
   successRedirectPath: '/dashboard',
   errorRedirectPath: '/auth/signin',
   allowOAuthAutoSignUp: true,
+  allowVerifiedLink: false, // default: existing emails are not linked
   providers: [
     GoogleAuthProvider({ ... }),
     PasswordProvider({ ... }),
@@ -395,9 +397,12 @@ export function SignUpForm() {
 
 ```tsx
 'use client'
+import { useEffect, useState } from 'react'
 import { appAuthClient } from '@/lib/auth'
 
-// Step 1 — request a recovery code via email
+// Step 1 — request a recovery link. The 43-character token is emailed in a
+// URL fragment; it expires in 15 minutes and works once. The response is 201
+// whether or not the email exists, and at most one email is sent per minute.
 export function ForgotPasswordForm() {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -417,8 +422,17 @@ export function ForgotPasswordForm() {
   )
 }
 
-// Step 2 — submit the code + new password
-export function RecoverPasswordForm({ code }: { code: string }) {
+// Step 2 — rendered at /auth/recover-password#code=<token>. Read and strip
+// the fragment on load, then submit { code, password } within 15 minutes.
+export function RecoverPasswordForm() {
+  const [code, setCode] = useState('')
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.slice(1))
+    setCode(params.get('code') ?? '')
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [])
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const formData = new FormData(e.currentTarget)
@@ -439,7 +453,11 @@ export function RecoverPasswordForm({ code }: { code: string }) {
 }
 ```
 
-> **Note:** The forgot password flow requires Payload's [email adapter](https://payloadcms.com/docs/email/overview) to be configured in your Payload config so the plugin can dispatch the recovery email. See [PasswordProvider](./providers/password.md) for a starter email template.
+> **Note:** The forgot password flow requires Payload's [email adapter](https://payloadcms.com/docs/email/overview) to be configured in your Payload config so the plugin can dispatch the recovery email. The `forgotPassword` template receives `{ verificationCode }`. Older six-digit recovery rows fail; ask users to request a fresh link. See [PasswordProvider](./providers/password.md) for a starter email template.
+
+To change a signed-in user's password without recovery, call `resetPassword({ email, currentPassword, newPassword })` while the session cookie is present. See [Auth Client](./auth-client.md#resetpassword).
+
+> **Note:** Only the default signup profile keys (`name`, `firstName`, `lastName`, `first_name`, `last_name`, `displayName`) and declared text/textarea fields are accepted from `userInfo` by default. To accept other custom safe fields, list every custom field you send in `PasswordProvider({ signupFields: [...] })`; the list replaces the defaults.
 
 ---
 
@@ -464,7 +482,7 @@ export default async function DashboardPage() {
     redirect('/admin/login')
   }
 
-  const user = session.data as { email: string }
+  const { user } = session.data as { user: { id: string; email: string } }
 
   return <p>Welcome, {user.email}</p>
 }
@@ -514,7 +532,7 @@ export function ProfilePage() {
   if (loading) return <p>Loading…</p>
   if (!isSuccess) return <p>Not signed in.</p>
 
-  return <p>Hello, {(data as any).email}</p>
+  return <p>Hello, {(data as any).user?.email}</p>
 }
 ```
 
@@ -533,7 +551,7 @@ export function SignOutButton() {
 }
 ```
 
-The `returnTo` path is where the user is redirected after the session cookie is cleared. It is optional; if omitted, the plugin redirects to the `errorRedirectPath` configured in the plugin options.
+The `returnTo` path is where the user is redirected after the session cookie is cleared and, when stored sessions are enabled, that stored session is ended. It is optional; if omitted, sign-out returns a `200` JSON response instead of redirecting. Other sessions for the same user stay valid. With `auth.useSessions: false`, sign-out only clears the cookie and the token remains valid until it expires.
 
 ---
 
