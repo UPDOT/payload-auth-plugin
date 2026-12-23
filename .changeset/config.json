@@ -1,7 +1,7 @@
 {
   "$schema": "https://unpkg.com/@changesets/config@3.0.4/schema.json",
   "changelog": "@changesets/cli/changelog",
-  "commit": "./commit.cjs",
+  "commit": false,
   "fixed": [["payload-auth-plugin"]],
   "linked": [],
   "access": "public",
