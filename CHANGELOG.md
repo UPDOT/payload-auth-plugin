@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3
+
+### Patch Changes
+
+- 82587f3: Add a guide for using one users collection for both admins and customers, with the access rules it needs (#74).
+
 ## 0.8.2
 
 ### Patch Changes
