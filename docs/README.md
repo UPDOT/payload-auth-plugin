@@ -7,6 +7,7 @@ Start with the [README](../README.md) for an overview, a quick start and the lis
 | [Installation](./installation.md) | How to install the package |
 | [Migration to 0.8.0](./migration-0.8.md) | Upgrade from 0.7.x to 0.8.0 |
 | [Setup](./setup.md) | End-to-end setup walkthrough |
+| [Shared users](./shared-users.md) | One users collection for admins and customers |
 | [Configuration](./configuration.md) | All `authPlugin()` options explained |
 | [Collections](./collections.md) | `withUsersCollection` and `withAccountCollection` API |
 | [Auth Client](./auth-client.md) | `AuthClient` class API reference |

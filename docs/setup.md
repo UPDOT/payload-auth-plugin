@@ -586,6 +586,8 @@ plugins: [
 
 Each instance operates under its own `/api/{name}/` namespace and uses its own session cookie, so the two apps are completely isolated.
 
+To let admins and customers share one collection instead, follow [One Users Collection for Admins and Customers](./shared-users.md).
+
 ---
 
 ## Next Steps

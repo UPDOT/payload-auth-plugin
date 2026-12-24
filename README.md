@@ -274,6 +274,7 @@ For users collections that are not the admin collection, the plugin also blocks 
 - [Documentation index](docs/README.md)
 - [Installation](docs/installation.md)
 - [Setup guide](docs/setup.md)
+- [One users collection for admins and customers](docs/shared-users.md)
 - [Configuration reference](docs/configuration.md)
 - [Collections API](docs/collections.md)
 - [Auth client API](docs/auth-client.md)

@@ -108,7 +108,7 @@ export default buildConfig({
 
 > `signupFields` replaces the default list (`name`, `firstName`, `lastName`, `first_name`, `last_name`, `displayName`); it does not extend it. List every custom safe field your signup form sends.
 
-> Password signup into the collection configured as Payload's admin user collection (`config.admin.user`) is refused with `403` unless `allowAdminSignup: true`. Enable it only with a restricted access policy.
+> Password signup into the collection configured as Payload's admin user collection (`config.admin.user`) is refused with `403` unless `allowAdminSignup: true`. Enable it only with a restricted access policy, as in [One Users Collection for Admins and Customers](../shared-users.md).
 
 ---
 
